@@ -280,6 +280,11 @@
 
   // -------------------- Map --------------------
   function initMap() {
+    if (typeof L === 'undefined') {
+      setStatus('Map library failed to load', 'error');
+      showToast('Map library (Leaflet) did not load. Check vendor/leaflet files or network.', 'error');
+      return;
+    }
     const street = L.tileLayer(CONFIG.streetTileUrl, {
       maxZoom: 19,
       maxNativeZoom: 19,
@@ -365,6 +370,7 @@
   }
 
   function panTo(latlng, zoom) {
+    if (!state.map) return;
     state.userPannedByCode = true;
     if (typeof zoom === 'number') {
       state.map.setView(latlng, zoom, { animate: true });
@@ -375,6 +381,7 @@
   }
 
   function renderTrail() {
+    if (!state.map || !state.trailGlow || !state.trailLine) return;
     state.trailGlow.clearLayers();
     state.trailLine.clearLayers();
     state.currentSegmentLine = null;
@@ -436,18 +443,19 @@
   function updatePositionUI(lat, lon, accuracy, heading, speed) {
     const latlng = [lat, lon];
 
-    if (!state.map.hasLayer(state.accuracyCircle)) state.accuracyCircle.addTo(state.map);
-    if (!state.map.hasLayer(state.positionMarker)) state.positionMarker.addTo(state.map);
+    if (state.map) {
+      if (!state.map.hasLayer(state.accuracyCircle)) state.accuracyCircle.addTo(state.map);
+      if (!state.map.hasLayer(state.positionMarker)) state.positionMarker.addTo(state.map);
+      state.positionMarker.setLatLng(latlng);
+      state.accuracyCircle.setLatLng(latlng);
+      state.accuracyCircle.setRadius(isFinite(accuracy) ? accuracy : 0);
 
-    state.positionMarker.setLatLng(latlng);
-    state.accuracyCircle.setLatLng(latlng);
-    state.accuracyCircle.setRadius(isFinite(accuracy) ? accuracy : 0);
+      if (state.following) {
+        panTo(latlng);
+      }
+    }
 
     $('hudSpeed').textContent = fmtSpeed(speed);
-
-    if (state.following) {
-      panTo(latlng);
-    }
   }
 
   // -------------------- Geolocation --------------------
@@ -928,6 +936,7 @@
   }
 
   function fitToTrail() {
+    if (!state.map) return;
     const all = [];
     state.segments.forEach(seg => seg.forEach(p => all.push([p.lat, p.lon])));
     if (all.length === 0) return;
@@ -1038,20 +1047,15 @@
 
     state.db = await openDb();
     await loadTrail();
-    renderTrail();
     updateStats();
 
     initMap();
+    renderTrail();
 
     // If we have a trail, show it; otherwise try to locate
     if (state.points.length > 0) {
       fitToTrail();
-      // but keep following mode as user preference after initial fit? 
-      // Respect saved preference: if following was on, re-center on next fix.
-      // We already fit to trail for context; keep following setting.
-      if (state.following) {
-        // follow will kick in on next GPS fix; don't force-fit again
-      }
+      // Respect saved preference: if following is on, the next GPS fix will recenter.
       setStatus(state.recording ? 'Recording' : 'Paused', state.recording ? 'recording' : 'paused');
     } else {
       // No trail yet: center on user
