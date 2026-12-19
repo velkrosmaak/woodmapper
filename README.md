@@ -62,9 +62,9 @@ cp js/config.example.js js/config.js
 `js/config.js` is loaded by `index.html` if present. This is where you can set your own tile server URLs, default center/zoom, etc. Keep real/local credentials or private endpoints in `js/config.js` (or in local `.env`) — they are ignored by git.
 
 Docker/deploy local files (also gitignored):
-- `.env` (from `.env.example`) – local port overrides
-- `cloudflared/config.yml` (from `cloudflared/config.example.yml`) – your named tunnel config
-- `cloudflared/*.json` credentials/cert files – tunnel credentials
+- `.env` (from `.env.example`) – local port overrides + `CLOUDFLARE_TUNNEL_TOKEN`
+- `cloudflared/config.yml` (from `cloudflared/config.example.yml`) – named tunnel config (advanced/config-file mode)
+- `cloudflared/*.json` credentials/cert files – tunnel credentials (advanced/config-file mode)
 
 ## Run with Docker (recommended)
 
@@ -109,23 +109,71 @@ Open the printed `https://*.trycloudflare.com` URL on your phone. Stop it with:
 docker compose --profile quicktunnel down
 ```
 
-## Stable hostname via named Cloudflare Tunnel
+## Stable hostname via named Cloudflare Tunnel (Cloudflare UI)
 
-For a permanent URL on your home server:
+This gives you a permanent HTTPS URL (e.g. `https://woodmapper.yourdomain.com`) on your home server.
 
-1. Create a named tunnel in Cloudflare and download the credentials JSON.
+### Option A (recommended): token from Cloudflare UI
+
+1. **Log in to Cloudflare Zero Trust**
+   - Go to https://one.dash.cloudflare.com/
+   - Open your account.
+
+2. **Create a tunnel**
+   - Go to **Networks** → **Connectors** (or **Tunnels**) → **Create a tunnel**.
+   - Choose **Cloudflared** as the connector type.
+   - Name it (e.g. `woodmapper`) and save.
+
+3. **Get the tunnel token (for Docker)**
+   - On the tunnel install/connector page, choose the **Docker** environment.
+   - Copy the token. It's the long value after `--token` in the command Cloudflare shows.
+   - Put it in your local `.env` (gitignored):
+     ```bash
+     cp .env.example .env
+     # edit .env and set:
+     # CLOUDFLARE_TUNNEL_TOKEN=eyJ... (your token)
+     ```
+   - Keep this token secret (treat it like a password).
+
+4. **Add a Public Hostname (route your domain to the container)**
+   - In the tunnel setup, open the **Public Hostname** / **Published application routes** tab.
+   - Click **Add a public hostname**.
+   - **Hostname**: `woodmapper` (subdomain) + your domain (e.g. `example.com`).
+   - **Service**:
+     - Type: `HTTP`
+     - URL: `woodmapper:8080`  *(this is the Docker service name + port; works because cloudflared runs in the same compose network)*
+   - Save.
+
+5. **Start the app + tunnel**
+   ```bash
+   docker compose --profile tunnel up -d --build
+   docker compose logs -f cloudflared
+   ```
+   When connected, open `https://woodmapper.yourdomain.com` on your phone.
+
+6. **(Recommended) Restrict access**
+   - WoodMapper is a personal app but the URL is public unless protected.
+   - In Cloudflare Zero Trust, add an **Access** application/policy for the hostname (e.g. allow only your email via One-Time PIN).
+
+**To update later:** `git pull && docker compose --profile tunnel up -d --build`
+
+### Option B: local config file + credentials (advanced)
+
+Use this if you prefer managing the tunnel via `cloudflared/config.yml`.
+
+1. Create a tunnel in the Cloudflare UI (same as above).
 2. Copy the example config and edit it:
    ```bash
    cp cloudflared/config.example.yml cloudflared/config.yml
    ```
    Set `tunnel`, `credentials-file`, and your `hostname`.
-3. Place the tunnel credentials JSON in `./cloudflared/` (gitignored).
+3. Place the tunnel credentials JSON in `./cloudflared/` (gitignored). Make sure `credentials-file` in the config points to `/etc/cloudflared/<your-file>.json`.
 4. Run:
    ```bash
-   docker compose --profile tunnel up -d --build
+   docker compose --profile tunnel-config up -d --build
    ```
 
-The named-tunnel config lives in `cloudflared/config.yml` (local, not committed). The example stays in git.
+The named-tunnel config/credentials live locally (`cloudflared/config.yml`, `cloudflared/*.json`) and are gitignored. The example stays in git.
 
 ## Hosting without Docker (plain static files)
 

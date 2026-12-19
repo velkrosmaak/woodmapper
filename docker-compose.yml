@@ -36,15 +36,28 @@ services:
     depends_on:
       - woodmapper
 
-  # Named tunnel for a stable hostname (requires local cloudflared/config.yml + credentials).
-  # 1) cp cloudflared/config.example.yml cloudflared/config.yml  (then edit)
-  # 2) Put your tunnel credentials JSON in cloudflared/ (gitignored)
+  # Named tunnel (EASIEST): uses a token from Cloudflare Zero Trust UI.
+  # 1) Create tunnel in Cloudflare UI (see README)
+  # 2) Put token in .env: CLOUDFLARE_TUNNEL_TOKEN=...
   # 3) docker compose --profile tunnel up -d --build
   cloudflared:
     image: cloudflare/cloudflared:latest
     container_name: woodmapper-cloudflared
     restart: unless-stopped
     profiles: ["tunnel"]
+    command: tunnel --no-autoupdate run --token ${CLOUDFLARE_TUNNEL_TOKEN}
+    depends_on:
+      - woodmapper
+
+  # Named tunnel (CONFIG FILE): uses local cloudflared/config.yml + credentials JSON.
+  # 1) cp cloudflared/config.example.yml cloudflared/config.yml  (then edit)
+  # 2) Put your tunnel credentials JSON in cloudflared/ (gitignored)
+  # 3) docker compose --profile tunnel-config up -d --build
+  cloudflared-config:
+    image: cloudflare/cloudflared:latest
+    container_name: woodmapper-cloudflared-config
+    restart: unless-stopped
+    profiles: ["tunnel-config"]
     command: tunnel --no-autoupdate --config /etc/cloudflared/config.yml run
     volumes:
       - ./cloudflared:/etc/cloudflared:ro
