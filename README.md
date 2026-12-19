@@ -124,16 +124,20 @@ This gives you a permanent HTTPS URL (e.g. `https://woodmapper.yourdomain.com`) 
    - Choose **Cloudflared** as the connector type.
    - Name it (e.g. `woodmapper`) and save.
 
-3. **Get the tunnel token (for Docker)**
-   - On the tunnel install/connector page, choose the **Docker** environment.
-   - Copy the token. It's the long value after `--token` in the command Cloudflare shows.
-   - Put it in your local `.env` (gitignored):
+3. **Connect the connector (required before the UI will let you continue)**
+   - The Cloudflare UI will show an install/run step and the **Next/Continue** button may be grayed out until a connector connects.
+   - On the install page, choose the **Docker** environment and copy the token (the long value after `--token`).
+   - On the machine hosting WoodMapper, create your local `.env` and start the tunnel:
      ```bash
+     cd /path/to/woodmapper
      cp .env.example .env
      # edit .env and set:
-     # CLOUDFLARE_TUNNEL_TOKEN=eyJ... (your token)
+     # CLOUDFLARE_TUNNEL_TOKEN=<your-token>
+     docker compose --profile tunnel up -d --build
+     docker compose logs -f cloudflared
      ```
-   - Keep this token secret (treat it like a password).
+   - Wait for logs showing a registered/connected tunnel (e.g. `Registered tunnel connection`). Back in the Cloudflare UI the connector should show as connected and **Continue/Next** will become available.
+   - Keep the token secret (treat it like a password; `.env` is gitignored).
 
 4. **Add a Public Hostname (route your domain to the container)**
    - In the tunnel setup, open the **Public Hostname** / **Published application routes** tab.
@@ -144,12 +148,12 @@ This gives you a permanent HTTPS URL (e.g. `https://woodmapper.yourdomain.com`) 
      - URL: `woodmapper:8080`  *(this is the Docker service name + port; works because cloudflared runs in the same compose network)*
    - Save.
 
-5. **Start the app + tunnel**
-   ```bash
-   docker compose --profile tunnel up -d --build
-   docker compose logs -f cloudflared
-   ```
-   When connected, open `https://woodmapper.yourdomain.com` on your phone.
+5. **Verify**
+   - Make sure the stack is running:
+     ```bash
+     docker compose --profile tunnel up -d --build
+     ```
+   - Open `https://woodmapper.yourdomain.com` on your phone.
 
 6. **(Recommended) Restrict access**
    - WoodMapper is a personal app but the URL is public unless protected.
