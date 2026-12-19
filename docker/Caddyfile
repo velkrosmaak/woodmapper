@@ -1,0 +1,18 @@
+:{$WEB_PORT:8080} {
+	root * /srv/woodmapper
+	encode zstd gzip
+	file_server
+
+	# Don't aggressively cache the service worker / manifest / html (updates matter)
+	@nocache {
+		path /service-worker.js /manifest.webmanifest /index.html /
+	}
+	header @nocache Cache-Control "no-cache, must-revalidate"
+
+	# Cache static assets (icons/vendor/css/js)
+	@assets {
+		path *.css *.js *.png *.jpg *.jpeg *.webp *.svg *.woff2 *.json
+		not path /manifest.webmanifest
+	}
+	header @assets Cache-Control "public, max-age=604800"
+}

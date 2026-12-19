@@ -1,0 +1,52 @@
+name: woodmapper
+
+services:
+  woodmapper:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: woodmapper:local
+    container_name: woodmapper
+    restart: unless-stopped
+    environment:
+      - WEB_PORT=${WEB_PORT:-8080}
+    ports:
+      - "${WOODMAPPER_PORT:-8080}:8080"
+    volumes:
+      # Mount source for easy dev: `git pull && docker compose restart woodmapper` picks up changes.
+      # js/config.js is gitignored - create it locally from js/config.example.js; it will be served automatically.
+      - ./index.html:/srv/woodmapper/index.html:ro
+      - ./css:/srv/woodmapper/css:ro
+      - ./js:/srv/woodmapper/js:ro
+      - ./icons:/srv/woodmapper/icons:ro
+      - ./vendor:/srv/woodmapper/vendor:ro
+      - ./manifest.webmanifest:/srv/woodmapper/manifest.webmanifest:ro
+      - ./service-worker.js:/srv/woodmapper/service-worker.js:ro
+
+  # Quick public HTTPS URL for phone testing (no Cloudflare account/tunnel setup).
+  # Usage: docker compose --profile quicktunnel up -d --build
+  # Then get the URL:
+  #   docker compose logs cloudflared-quick 2>&1 | grep -o 'https://[^ ]*trycloudflare.com'
+  cloudflared-quick:
+    image: cloudflare/cloudflared:latest
+    container_name: woodmapper-cloudflared-quick
+    restart: unless-stopped
+    profiles: ["quicktunnel"]
+    command: tunnel --no-autoupdate --url http://woodmapper:8080
+    depends_on:
+      - woodmapper
+
+  # Named tunnel for a stable hostname (requires local cloudflared/config.yml + credentials).
+  # 1) cp cloudflared/config.example.yml cloudflared/config.yml  (then edit)
+  # 2) Put your tunnel credentials JSON in cloudflared/ (gitignored)
+  # 3) docker compose --profile tunnel up -d --build
+  cloudflared:
+    image: cloudflare/cloudflared:latest
+    container_name: woodmapper-cloudflared
+    restart: unless-stopped
+    profiles: ["tunnel"]
+    command: tunnel --no-autoupdate --config /etc/cloudflared/config.yml run
+    volumes:
+      - ./cloudflared:/etc/cloudflared:ro
+    depends_on:
+      - woodmapper

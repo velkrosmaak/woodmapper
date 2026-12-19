@@ -1,0 +1,27 @@
+# WoodMapper Cloudflare Tunnel config (EXAMPLE - commit this)
+#
+# Copy to cloudflared/config.yml (gitignored) and fill in your tunnel details.
+# Docs: https://developers.cloudflare.com/cloudflare-one/connections/connect-networks/
+#
+# QUICK (no account/tunnel setup): use docker compose with the "quicktunnel" profile
+# which runs `cloudflared tunnel --url http://woodmapper:8080` and prints a trycloudflare URL.
+#
+# NAMED TUNNEL (stable hostname): fill this file in and run the "tunnel" profile.
+
+tunnel: YOUR_TUNNEL_UUID
+credentials-file: /etc/cloudflared/credentials.json
+
+# Optional but recommended when using a named tunnel
+# originRequest:
+#   connectTimeout: 10s
+#   noTLSVerify: false
+
+ingress:
+  # Replace with your public hostname
+  - hostname: woodmapper.example.com
+    service: http://woodmapper:8080
+    originRequest:
+      httpHostHeader: woodmapper.example.com
+
+  # Catch-all rule (required)
+  - service: http_status:404

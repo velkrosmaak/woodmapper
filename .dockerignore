@@ -1,0 +1,14 @@
+.git
+.gitignore
+.DS_Store
+*.log
+.env
+.env.*
+!.env.example
+js/config.js
+cloudflared/config.yml
+cloudflared/credentials.json
+cloudflared/*.pem
+cloudflared/*.json
+!cloudflared/config.example.yml
+README.md

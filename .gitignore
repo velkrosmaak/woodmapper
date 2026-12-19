@@ -1,9 +1,8 @@
 # Local config (keep secrets/personal settings out of git)
 js/config.js
-.env
+
 .env.*
 !.env.example
-
 # OS / editor
 .DS_Store
 Thumbs.db
@@ -11,7 +10,13 @@ Thumbs.db
 *.swo
 .idea/
 .vscode/
-
 # Logs
 *.log
 npm-debug.log*
+# Docker / local deploy config
+docker-compose.override.yml
+cloudflared/config.yml
+cloudflared/credentials.json
+cloudflared/*.pem
+cloudflared/cert.pem
+cloudflared/*.orig

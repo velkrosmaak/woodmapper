@@ -26,15 +26,20 @@ WoodMapper is a small, installable Android PWA that shows a full-screen map and 
 
 ```
 woodmapper/
-  index.html              # App shell
-  css/style.css           # UI styles
-  js/app.js               # Map, GPS tracking, trail storage, import/export
-  js/config.example.js    # Example config (commit this)
-  js/config.js            # Local config (gitignored; create from example)
-  manifest.webmanifest    # PWA manifest
-  service-worker.js       # Offline app shell + tile caching
-  icons/                  # PWA icons
-  vendor/leaflet/         # Self-hosted Leaflet (no CDN at runtime)
+  index.html                # App shell
+  css/style.css             # UI styles
+  js/app.js                 # Map, GPS tracking, trail storage, import/export
+  js/config.example.js      # Example config (commit this)
+  js/config.js              # Local config (gitignored; create from example)
+  manifest.webmanifest      # PWA manifest
+  service-worker.js         # Offline app shell + tile caching
+  icons/                    # PWA icons
+  vendor/leaflet/           # Self-hosted Leaflet (no CDN at runtime)
+  Dockerfile                # Caddy-based static web container
+  docker/Caddyfile          # Web server config
+  docker-compose.yml        # Web + optional cloudflared profiles
+  cloudflared/config.example.yml  # Example named-tunnel config (commit this)
+  .env.example              # Example compose env (commit this)
 ```
 
 All runtime resources are hosted locally (no third-party CDNs). Map tiles are fetched from:
@@ -54,19 +59,77 @@ Config is split so personal/local settings are not committed:
 cp js/config.example.js js/config.js
 ```
 
-`js/config.js` is loaded by `index.html` if present. This is where you can set your own tile server URLs, default center/zoom, etc. Keep real/local credentials or private endpoints in `js/config.js` (or in other `.env`-style local files) — they are ignored by git.
+`js/config.js` is loaded by `index.html` if present. This is where you can set your own tile server URLs, default center/zoom, etc. Keep real/local credentials or private endpoints in `js/config.js` (or in local `.env`) — they are ignored by git.
 
-## Hosting on your own home server (behind Cloudflare)
+Docker/deploy local files (also gitignored):
+- `.env` (from `.env.example`) – local port overrides
+- `cloudflared/config.yml` (from `cloudflared/config.example.yml`) – your named tunnel config
+- `cloudflared/*.json` credentials/cert files – tunnel credentials
+
+## Run with Docker (recommended)
+
+This runs a small Caddy web server container. The compose file bind-mounts the source, so you can develop with a simple git-pull + restart workflow.
+
+### 1) Local config (optional)
+
+```bash
+cp js/config.example.js js/config.js
+cp .env.example .env   # optional
+```
+
+### 2) Start the web app
+
+```bash
+docker compose up -d --build
+```
+
+Open: `http://localhost:8080` (or your `WOODMAPPER_PORT`).
+
+### Update after a git pull
+
+```bash
+git pull
+docker compose up -d --build
+```
+
+Because the source is bind-mounted, static changes are usually picked up immediately; the rebuild keeps the image in sync too.
+
+## Quick HTTPS testing on your phone (Cloudflare Quick Tunnel)
+
+Geolocation/PWA install on Android requires HTTPS (or localhost). The easiest way to test on a real phone is a Cloudflare quick tunnel (no account needed):
+
+```bash
+docker compose --profile quicktunnel up -d --build
+docker compose logs cloudflared-quick 2>&1 | grep -o 'https://[^ ]*trycloudflare.com'
+```
+
+Open the printed `https://*.trycloudflare.com` URL on your phone. Stop it with:
+
+```bash
+docker compose --profile quicktunnel down
+```
+
+## Stable hostname via named Cloudflare Tunnel
+
+For a permanent URL on your home server:
+
+1. Create a named tunnel in Cloudflare and download the credentials JSON.
+2. Copy the example config and edit it:
+   ```bash
+   cp cloudflared/config.example.yml cloudflared/config.yml
+   ```
+   Set `tunnel`, `credentials-file`, and your `hostname`.
+3. Place the tunnel credentials JSON in `./cloudflared/` (gitignored).
+4. Run:
+   ```bash
+   docker compose --profile tunnel up -d --build
+   ```
+
+The named-tunnel config lives in `cloudflared/config.yml` (local, not committed). The example stays in git.
+
+## Hosting without Docker (plain static files)
 
 This is a static site. Any static web server works.
-
-### 1) Copy the files
-Put the contents of this folder on your server, for example:
-```
-/var/www/woodmapper/
-```
-
-### 2) Serve it (examples)
 
 **Nginx** (example):
 ```nginx
@@ -79,15 +142,10 @@ server {
     location / {
         try_files $uri $uri/ /index.html;
     }
-
-    # Cache static assets (optional)
-    location ~* \.(css|js|png|webmanifest)$ {
-        add_header Cache-Control "public, max-age=604800";
-    }
 }
 ```
 
-**Caddy** (very simple):
+**Caddy**:
 ```
 woodmapper.example.com {
     root * /var/www/woodmapper
@@ -95,15 +153,7 @@ woodmapper.example.com {
 }
 ```
 
-### 3) Put it behind Cloudflare
-- Point your DNS record (e.g. `woodmapper.example.com`) to your home server via Cloudflare (proxied).
-- **HTTPS is required for geolocation** on Android/Chrome. Cloudflare’s HTTPS termination satisfies this (use “Full” or “Full (strict)” and a valid origin cert if possible).
-- The app will be available at `https://woodmapper.example.com/`.
-
-### Notes for Cloudflare
-- The service worker and manifest are static files; default caching is fine. If you update the app, bump `CACHE_VERSION` in `service-worker.js` so clients pick up the new shell.
-- `js/config.js` is intentionally not committed. Copy `js/config.example.js` to `js/config.js` on the server and edit it there for your deployment.
-- Geolocation runs in the browser; no special Cloudflare settings are needed.
+For Cloudflare, point DNS to your server (proxied) and use HTTPS (“Full” / “Full (strict)”). HTTPS is required for geolocation on Android/Chrome.
 
 ## Using it on Android
 
@@ -124,13 +174,11 @@ WoodMapper stores your trail locally in your browser storage on the device. It d
 
 ## Development / local testing
 
-Because it’s a static site, you can test locally with any static server, e.g.:
-
 ```bash
 python3 -m http.server 8080
 ```
 
-Then open `http://localhost:8080`. (Geolocation works on `localhost` in most browsers; for a real phone over the network you’ll need HTTPS.)
+Then open `http://localhost:8080`. (Geolocation works on `localhost` in most browsers; for a real phone over the network you’ll need HTTPS — use the quick tunnel above.)
 
 ## License / credits
 
