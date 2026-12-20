@@ -12,6 +12,16 @@
   const DB_STORE = 'trail';
   const DB_VERSION = 1;
 
+  const TRAIL_WINDOWS = {
+    'all': null,
+    '7': 7,
+    '14': 14,
+    '30': 30,
+    '90': 90,
+    '180': 180,
+    '365': 365
+  };
+
   // Runtime config (from js/config.js, which is gitignored). See js/config.example.js.
   const DEFAULT_CONFIG = {
     streetTileUrl: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
@@ -39,6 +49,7 @@
     totalDistanceM: 0,
     recording: true,
     following: true,
+    trailWindow: 'all',   // 'all' or number of days as string
     watchId: null,
     lastSavedJson: '',
     saveTimer: null,
@@ -380,33 +391,112 @@
     setTimeout(() => { state.userPannedByCode = false; }, 50);
   }
 
+  function pointTimeMs(p) {
+    if (!p || !p.t) return null;
+    const ms = Date.parse(p.t);
+    return isFinite(ms) ? ms : null;
+  }
+
+  function getTrailCutoffMs() {
+    const days = TRAIL_WINDOWS[state.trailWindow];
+    if (!days) return null;
+    return Date.now() - (days * 24 * 60 * 60 * 1000);
+  }
+
+  function getTrailAgeRatio(seg) {
+    // 0 = newest, 1 = oldest (within selected window). Segments without timestamps
+    // are treated as "current" so old imported data without times remains visible.
+    let t = null;
+    for (let i = seg.length - 1; i >= 0; i--) {
+      t = pointTimeMs(seg[i]);
+      if (t !== null) break;
+    }
+    if (t === null) return 0;
+
+    const days = TRAIL_WINDOWS[state.trailWindow];
+    if (!days) {
+      // All-time view: fade by age across 1 year so "old" is visually distinct.
+      const ageDays = Math.max(0, (Date.now() - t) / (24 * 60 * 60 * 1000));
+      return Math.max(0, Math.min(1, ageDays / 365));
+    }
+    const windowMs = days * 24 * 60 * 60 * 1000;
+    const ageMs = Math.max(0, Date.now() - t);
+    return Math.max(0, Math.min(1, ageMs / windowMs));
+  }
+
+  function getTrailStyleForAge(ageRatio) {
+    // Recent = solid/strong. Older = dashed, with decreasing dash length and opacity.
+    const clamped = Math.max(0, Math.min(1, ageRatio));
+    const opacity = 0.95 - (clamped * 0.45); // 0.95 -> 0.5
+    const weight = 4 - (clamped * 1.2);      // 4.0 -> 2.8
+
+    if (clamped < 0.08) {
+      return { color: '#e85d2a', weight, opacity, dashArray: null };
+    }
+
+    // Dash gets shorter with age: e.g. "10 6" (newer) down to "2 8" (older)
+    const dash = Math.max(2, Math.round(10 - (clamped * 8)));
+    const gap = Math.max(4, Math.round(6 + (clamped * 4)));
+    return {
+      color: '#e85d2a',
+      weight,
+      opacity,
+      dashArray: dash + ' ' + gap
+    };
+  }
+
+  function segmentInWindow(seg, cutoffMs) {
+    if (!cutoffMs) return true;
+    // Keep segment if any point is within window, or if it has no timestamps.
+    let hasTs = false;
+    for (let i = 0; i < seg.length; i++) {
+      const t = pointTimeMs(seg[i]);
+      if (t !== null) {
+        hasTs = true;
+        if (t >= cutoffMs) return true;
+      }
+    }
+    return !hasTs;
+  }
+
   function renderTrail() {
     if (!state.map || !state.trailGlow || !state.trailLine) return;
     state.trailGlow.clearLayers();
     state.trailLine.clearLayers();
     state.currentSegmentLine = null;
 
+    const cutoffMs = getTrailCutoffMs();
+
     state.segments.forEach((seg, idx) => {
       if (seg.length < 2) return;
+      if (!segmentInWindow(seg, cutoffMs)) return;
+
       const latlngs = seg.map(p => [p.lat, p.lon]);
+      const ageRatio = getTrailAgeRatio(seg);
+      const style = getTrailStyleForAge(ageRatio);
+
       // Outer glow for contrast on satellite
       L.polyline(latlngs, {
         color: '#ffffff',
-        weight: 7,
-        opacity: 0.75,
+        weight: style.weight + 3,
+        opacity: Math.min(0.8, style.opacity + 0.05),
+        dashArray: style.dashArray,
         lineCap: 'round',
         lineJoin: 'round',
         interactive: false
       }).addTo(state.trailGlow);
+
       // Main trail line
       const line = L.polyline(latlngs, {
-        color: '#e85d2a',
-        weight: 4,
-        opacity: 0.95,
+        color: style.color,
+        weight: style.weight,
+        opacity: style.opacity,
+        dashArray: style.dashArray,
         lineCap: 'round',
         lineJoin: 'round',
         interactive: false
       }).addTo(state.trailLine);
+
       if (idx === state.segments.length - 1) state.currentSegmentLine = line;
     });
   }
@@ -975,6 +1065,9 @@
       const s = JSON.parse(raw);
       if (typeof s.recording === 'boolean') state.recording = s.recording;
       if (typeof s.following === 'boolean') state.following = s.following;
+      if (typeof s.trailWindow === 'string' && Object.prototype.hasOwnProperty.call(TRAIL_WINDOWS, s.trailWindow)) {
+        state.trailWindow = s.trailWindow;
+      }
     } catch (e) { /* ignore */ }
   }
 
@@ -982,7 +1075,8 @@
     try {
       localStorage.setItem(SETTINGS_KEY, JSON.stringify({
         recording: state.recording,
-        following: state.following
+        following: state.following,
+        trailWindow: state.trailWindow
       }));
     } catch (e) { /* ignore */ }
   }
@@ -1011,6 +1105,14 @@
 
     $('btnFollow').addEventListener('click', toggleFollow);
     $('btnRecord').addEventListener('click', () => { toggleRecording(); saveSettings(); });
+
+    $('trailWindow').addEventListener('change', (e) => {
+      const val = e.target.value;
+      state.trailWindow = Object.prototype.hasOwnProperty.call(TRAIL_WINDOWS, val) ? val : 'all';
+      saveSettings();
+      renderTrail();
+      showToast(state.trailWindow === 'all' ? 'Showing all trail history' : 'Showing last ' + TRAIL_WINDOWS[state.trailWindow] + ' days');
+    });
 
     $('btnMenu').addEventListener('click', toggleMenu);
     $('btnMenuClose').addEventListener('click', closeMenu);
@@ -1043,6 +1145,8 @@
     bindUI();
     syncRecordButton();
     syncFollowButton();
+    const trailWindowSelect = $('trailWindow');
+    if (trailWindowSelect) trailWindowSelect.value = state.trailWindow;
     updateStats();
 
     state.db = await openDb();
