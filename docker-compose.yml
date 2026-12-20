@@ -45,7 +45,9 @@ services:
     container_name: woodmapper-cloudflared
     restart: unless-stopped
     profiles: ["tunnel"]
-    command: tunnel --no-autoupdate run --token ${CLOUDFLARE_TUNNEL_TOKEN:?Set CLOUDFLARE_TUNNEL_TOKEN in .env (copy from Cloudflare tunnel Docker command)}
+    environment:
+      - TUNNEL_TOKEN=${CLOUDFLARE_TUNNEL_TOKEN:?Set CLOUDFLARE_TUNNEL_TOKEN in .env (copy the token from the Cloudflare tunnel Docker command)}
+    command: tunnel --no-autoupdate run
     depends_on:
       - woodmapper
 

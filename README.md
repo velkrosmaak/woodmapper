@@ -155,7 +155,21 @@ This gives you a permanent HTTPS URL (e.g. `https://woodmapper.yourdomain.com`) 
      ```
    - Open `https://woodmapper.yourdomain.com` on your phone.
 
-**Troubleshooting:** if you see `error parsing tunnel ID: Error locating origin cert...`, the tunnel token was not passed to the container. Make sure `.env` exists in the same folder as `docker-compose.yml`, contains `CLOUDFLARE_TUNNEL_TOKEN=<your-token>` (no quotes, no extra spaces), then rerun `docker compose --profile tunnel up -d --build`.
+**Troubleshooting:**
+- `error parsing tunnel ID... origin cert` / `Cannot determine default origin certificate path... cert.pem` means cloudflared did **not** get a valid token.
+- Make sure `.env` exists in the same folder as `docker-compose.yml` and contains **only the token value**:
+  ```env
+  CLOUDFLARE_TUNNEL_TOKEN=eyJhIjoi...   # token only
+  ```
+- Common mistake: pasting the whole `docker run ... --token ...` command into `.env`. Use only the part after `--token`.
+- No quotes, no spaces around `=`, one line.
+- After fixing `.env`, restart:
+  ```bash
+  docker compose --profile tunnel down
+  docker compose --profile tunnel up -d --build
+  docker compose logs -f cloudflared
+  ```
+- If you’re on an older copy of this repo, run `git pull` first (the compose file now passes the token via `TUNNEL_TOKEN` and fails fast when missing).
 
 6. **(Recommended) Restrict access**
    - WoodMapper is a personal app but the URL is public unless protected.
