@@ -5,7 +5,7 @@
  *
  * NOTE: Bump CACHE_VERSION when you change app-shell files.
  */
-const CACHE_VERSION = 'woodmapper-v1.0.4';
+const CACHE_VERSION = 'woodmapper-v1.0.5';
 const APP_CACHE = CACHE_VERSION + '-app';
 const TILE_CACHE = CACHE_VERSION + '-tiles';
 const TILE_CACHE_LIMIT = 500; // max tile entries (best-effort)
