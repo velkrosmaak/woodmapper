@@ -1592,20 +1592,20 @@
 
   // -------------------- Wiring --------------------
   function bindUI() {
-    $('btnLocate').addEventListener('click', () => {
+    const on = (id, evt, fn) => { const el = $(id); if (el) el.addEventListener(evt, fn); };
+
+    on('btnLocate', 'click', () => {
       state.following = true;
       syncFollowButton();
       locateOnce();
     });
 
-    $('btnFollow').addEventListener('click', toggleFollow);
-    $('btnRecord').addEventListener('click', () => { toggleRecording(); saveSettings(); });
-    const addHotspotBtn = $('btnAddHotspot');
-    if (addHotspotBtn) addHotspotBtn.addEventListener('click', addWoodHotspot);
-    const addHotspotTopBtn = $('btnAddHotspotTop');
-    if (addHotspotTopBtn) addHotspotTopBtn.addEventListener('click', addWoodHotspot);
+    on('btnFollow', 'click', toggleFollow);
+    on('btnRecord', 'click', () => { toggleRecording(); saveSettings(); });
+    on('btnAddHotspot', 'click', addWoodHotspot);
+    on('btnAddHotspotTop', 'click', addWoodHotspot);
 
-    $('trailWindow').addEventListener('change', (e) => {
+    on('trailWindow', 'change', (e) => {
       const val = e.target.value;
       state.trailWindow = Object.prototype.hasOwnProperty.call(TRAIL_WINDOWS, val) ? val : 'all';
       saveSettings();
@@ -1613,18 +1613,18 @@
       showToast(state.trailWindow === 'all' ? 'Showing all trail history' : 'Showing last ' + TRAIL_WINDOWS[state.trailWindow] + ' days');
     });
 
-    $('btnMenu').addEventListener('click', toggleMenu);
-    $('btnMenuClose').addEventListener('click', closeMenu);
-    $('menuBackdrop').addEventListener('click', closeMenu);
+    on('btnMenu', 'click', toggleMenu);
+    on('btnMenuClose', 'click', closeMenu);
+    on('menuBackdrop', 'click', closeMenu);
 
-    $('btnExportGpx').addEventListener('click', exportGPX);
-    $('btnExportJson').addEventListener('click', exportGeoJSON);
-    $('btnImport').addEventListener('click', () => $('importFile').click());
-    $('importFile').addEventListener('change', (e) => {
+    on('btnExportGpx', 'click', exportGPX);
+    on('btnExportJson', 'click', exportGeoJSON);
+    on('btnImport', 'click', () => { const el = $('importFile'); if (el) el.click(); });
+    on('importFile', 'change', (e) => {
       const file = e.target.files && e.target.files[0];
       handleImportFile(file);
     });
-    $('btnClear').addEventListener('click', clearTrail);
+    on('btnClear', 'click', clearTrail);
 
     // Hotspot modal (guarded so stale/partial deployments don't break the whole UI)
     const hotspotCancel = $('btnHotspotCancel');
@@ -1691,8 +1691,13 @@
 
   async function init() {
     loadSettings();
-    bindUI();
     closeHotspotModal();
+    try {
+      bindUI();
+    } catch (e) {
+      console.error('UI binding failed', e);
+      showToast('Some controls failed to load. Refresh the page.', 'error');
+    }
     syncRecordButton();
     syncFollowButton();
     const trailWindowSelect = $('trailWindow');
