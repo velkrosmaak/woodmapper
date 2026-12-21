@@ -7,6 +7,7 @@
 
   // -------------------- Config --------------------
   const STORAGE_KEY = 'woodmapper.trail.v1';
+  const HOTSPOTS_KEY = 'woodmapper.hotspots.v1';
   const SETTINGS_KEY = 'woodmapper.settings.v1';
   const DB_NAME = 'woodmapper';
   const DB_STORE = 'trail';
@@ -47,6 +48,7 @@
     points: [],           // [{lat, lon, t, acc}]
     segments: [],         // array of point arrays (split on jumps/pauses)
     totalDistanceM: 0,
+    hotspots: [],         // [{id, lat, lon, t, note}]
     recording: true,
     following: true,
     trailWindow: 'all',   // 'all' or number of days as string
@@ -59,6 +61,7 @@
     trailLine: null,
     trailGlow: null,
     currentSegmentLine: null,
+    hotspotLayer: null,
     positionMarker: null,
     accuracyCircle: null,
     lastFix: null,
@@ -134,6 +137,10 @@
     return Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 8);
   }
 
+  function formatCoord(lat, lon) {
+    return lat.toFixed(5) + ', ' + lon.toFixed(5);
+  }
+
   // -------------------- Storage (IndexedDB + localStorage fallback) --------------------
   function openDb() {
     return new Promise((resolve) => {
@@ -186,6 +193,49 @@
       state.points = data.points.filter(isValidPoint);
       rebuildSegmentsFromPoints();
       state.lastSavedJson = JSON.stringify(serializeTrail());
+    }
+  }
+
+  function isValidHotspot(h) {
+    return h && isFinite(h.lat) && isFinite(h.lon) && Math.abs(h.lat) <= 90 && Math.abs(h.lon) <= 180;
+  }
+
+  function normalizeHotspot(h) {
+    return {
+      id: h.id || uid(),
+      lat: Number(h.lat),
+      lon: Number(h.lon),
+      t: h.t || nowIso(),
+      note: typeof h.note === 'string' ? h.note : ''
+    };
+  }
+
+  async function loadHotspots() {
+    let data = null;
+    if (state.db) {
+      try { data = await dbGet('hotspots'); } catch (e) { console.warn('DB hotspot read failed', e); }
+    }
+    if (!data) {
+      try {
+        const raw = localStorage.getItem(HOTSPOTS_KEY);
+        if (raw) data = JSON.parse(raw);
+      } catch (e) { console.warn('localStorage hotspot read failed', e); }
+    }
+    if (data && Array.isArray(data.hotspots)) {
+      state.hotspots = data.hotspots.filter(isValidHotspot).map(normalizeHotspot);
+    }
+  }
+
+  async function persistHotspotsNow() {
+    const payload = { version: 1, updatedAt: nowIso(), hotspots: state.hotspots };
+    if (state.db) {
+      try { await dbSet('hotspots', payload); return; } catch (e) { console.warn('DB hotspot write failed, falling back', e); }
+    }
+    try {
+      localStorage.setItem(HOTSPOTS_KEY, JSON.stringify(payload));
+    } catch (e) {
+      console.warn('localStorage hotspot write failed', e);
+      showToast('Could not save hotspot (storage full?)', 'error');
     }
   }
 
@@ -290,6 +340,25 @@
   }
 
   // -------------------- Map --------------------
+  function makeHotspotIcon() {
+    return L.divIcon({
+      className: 'wood-hotspot-icon',
+      html: '<div class="wood-hotspot-pin"><span>🪵</span></div>',
+      iconSize: [30, 30],
+      iconAnchor: [15, 15],
+      popupAnchor: [0, -12]
+    });
+  }
+
+  function escapeHtml(str) {
+    return String(str)
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&#39;');
+  }
+
   function initMap() {
     if (typeof L === 'undefined') {
       setStatus('Map library failed to load', 'error');
@@ -344,6 +413,9 @@
     state.trailGlow = L.layerGroup().addTo(state.map);
     state.trailLine = L.layerGroup().addTo(state.map);
     state.currentSegmentLine = null;
+
+    // Hotspot markers
+    state.hotspotLayer = L.layerGroup().addTo(state.map);
 
     // Position marker (a clear dot) + accuracy circle
     state.accuracyCircle = L.circle([0, 0], {
@@ -457,6 +529,50 @@
       }
     }
     return !hasTs;
+  }
+
+  function renderHotspots() {
+    if (!state.map || !state.hotspotLayer) return;
+    state.hotspotLayer.clearLayers();
+    state.hotspots.forEach((h) => {
+      const marker = L.marker([h.lat, h.lon], { icon: makeHotspotIcon(), keyboard: true });
+      const when = h.t ? new Date(h.t).toLocaleString() : 'Unknown time';
+      const note = h.note ? escapeHtml(h.note) : 'Wood hotspot';
+      marker.bindPopup('<strong>' + note + '</strong><br><span style="color:#5f6f66">' + escapeHtml(when) + '</span>');
+      marker.addTo(state.hotspotLayer);
+    });
+  }
+
+  function renderHotspotList() {
+    const el = $('hotspotList');
+    if (!el) return;
+    el.innerHTML = '';
+    if (!state.hotspots.length) {
+      el.innerHTML = '<div class="hotspot-empty">No hotspots marked yet.</div>';
+      return;
+    }
+    const items = state.hotspots.slice().sort((a, b) => (Date.parse(b.t || 0) || 0) - (Date.parse(a.t || 0) || 0));
+    items.forEach((h) => {
+      const item = document.createElement('div');
+      item.className = 'hotspot-item';
+      const when = h.t ? new Date(h.t).toLocaleString() : 'Unknown time';
+      const coords = h.lat.toFixed(5) + ', ' + h.lon.toFixed(5);
+      item.innerHTML =
+        '<div class="hotspot-main">' +
+          '<div class="hotspot-name">' + escapeHtml(h.note || 'Wood hotspot') + '</div>' +
+          '<div class="hotspot-meta">' + escapeHtml(when) + '<br>' + escapeHtml(coords) + '</div>' +
+          '<span class="hotspot-badge">🪵 firewood</span>' +
+        '</div>' +
+        '<div class="hotspot-actions">' +
+          '<button class="hotspot-btn" type="button" data-action="goto" data-id="' + escapeHtml(h.id) + '" aria-label="Show on map" title="Show on map">' +
+            '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="7"/><circle cx="12" cy="12" r="2"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/></svg>' +
+          '</button>' +
+          '<button class="hotspot-btn danger" type="button" data-action="delete" data-id="' + escapeHtml(h.id) + '" aria-label="Delete hotspot" title="Delete hotspot">' +
+            '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 7h14"/><path d="M9 7V5h6v2"/><path d="M7 7l1 12h8l1-12"/></svg>' +
+          '</button>' +
+        '</div>';
+      el.appendChild(item);
+    });
   }
 
   function renderTrail() {
@@ -637,6 +753,8 @@
     $('hudPoints').textContent = String(state.points.length);
     $('statDistance').textContent = fmtDistance(state.totalDistanceM);
     $('statPoints').textContent = String(state.points.length);
+    const hs = $('hudHotspots');
+    if (hs) hs.textContent = String(state.hotspots.length);
   }
 
   function syncRecordButton() {
@@ -715,6 +833,104 @@
     );
   }
 
+  function getCurrentPositionOnce() {
+    return new Promise((resolve, reject) => {
+      if (!('geolocation' in navigator)) {
+        reject(new Error('Geolocation not supported'));
+        return;
+      }
+      navigator.geolocation.getCurrentPosition(resolve, reject, {
+        enableHighAccuracy: true,
+        timeout: 15000,
+        maximumAge: 10000
+      });
+    });
+  }
+
+  async function addWoodHotspot() {
+    let lat, lon;
+    if (state.lastFix && isFinite(state.lastFix.lat) && isFinite(state.lastFix.lon)) {
+      lat = state.lastFix.lat;
+      lon = state.lastFix.lon;
+    } else {
+      try {
+        setStatus('Getting location for hotspot…', '');
+        const pos = await getCurrentPositionOnce();
+        lat = pos.coords.latitude;
+        lon = pos.coords.longitude;
+        updatePositionUI(lat, lon, pos.coords.accuracy, null, pos.coords.speed);
+      } catch (e) {
+        console.warn('Could not get location for hotspot', e);
+        showToast('Could not get your location. Enable GPS and try again.', 'error');
+        setStatus(state.recording ? 'Recording' : 'Paused', state.recording ? 'recording' : 'paused');
+        return;
+      }
+    }
+
+    const defaultNote = 'Fallen tree / firewood';
+    const noteInput = window.prompt('Wood hotspot note (what did you find?)', defaultNote);
+    if (noteInput === null) {
+      setStatus(state.recording ? 'Recording' : 'Paused', state.recording ? 'recording' : 'paused');
+      return; // cancelled
+    }
+    const note = noteInput.trim() || defaultNote;
+
+    const hotspot = {
+      id: uid(),
+      lat,
+      lon,
+      t: nowIso(),
+      note
+    };
+    state.hotspots.push(hotspot);
+    renderHotspots();
+    renderHotspotList();
+    updateStats();
+    persistHotspotsNow();
+
+    if (state.map) {
+      panTo([lat, lon], Math.max(state.map.getZoom(), 17));
+      // Open popup for the newly added marker
+      state.hotspotLayer.eachLayer((layer) => {
+        const ll = layer.getLatLng && layer.getLatLng();
+        if (ll && Math.abs(ll.lat - lat) < 1e-7 && Math.abs(ll.lng - lon) < 1e-7) {
+          layer.openPopup();
+        }
+      });
+    }
+
+    setStatus(state.recording ? 'Recording' : 'Paused', state.recording ? 'recording' : 'paused');
+    showToast('Wood hotspot saved.');
+  }
+
+  function focusHotspot(id) {
+    const h = state.hotspots.find(x => x.id === id);
+    if (!h || !state.map) return;
+    state.following = false;
+    syncFollowButton();
+    panTo([h.lat, h.lon], Math.max(state.map.getZoom(), 17));
+    state.hotspotLayer.eachLayer((layer) => {
+      const ll = layer.getLatLng && layer.getLatLng();
+      if (ll && Math.abs(ll.lat - h.lat) < 1e-7 && Math.abs(ll.lng - h.lon) < 1e-7) {
+        layer.openPopup();
+      }
+    });
+    closeMenu();
+  }
+
+  function deleteHotspot(id) {
+    const h = state.hotspots.find(x => x.id === id);
+    if (!h) return;
+    const ok = confirm('Delete this wood hotspot?\n\n' + (h.note || 'Wood hotspot'));
+    if (!ok) return;
+    state.hotspots = state.hotspots.filter(x => x.id !== id);
+    renderHotspots();
+    renderHotspotList();
+    updateStats();
+    persistHotspotsNow();
+    showToast('Hotspot deleted.');
+  }
+
   // -------------------- Menu --------------------
   function openMenu() {
     $('menuPanel').classList.add('open');
@@ -734,7 +950,7 @@
 
   // -------------------- Export / Import --------------------
   function exportGeoJSON() {
-    if (state.points.length === 0) { showToast('No trail to export yet.'); return; }
+    if (state.points.length === 0 && state.hotspots.length === 0) { showToast('Nothing to export yet.'); return; }
     const features = [];
 
     // One LineString per segment for clean geometry
@@ -754,8 +970,25 @@
       });
     });
 
-    // Also include points as a MultiPoint-less point collection? No, keep it simple.
-    // Include metadata in a FeatureCollection wrapper property via a metadata feature.
+    // Wood hotspots
+    state.hotspots.forEach((h) => {
+      features.push({
+        type: 'Feature',
+        properties: {
+          kind: 'wood-hotspot',
+          id: h.id,
+          name: h.note || 'Wood hotspot',
+          note: h.note || '',
+          time: h.t || null
+        },
+        geometry: {
+          type: 'Point',
+          coordinates: [h.lon, h.lat]
+        }
+      });
+    });
+
+    // Include metadata
     features.push({
       type: 'Feature',
       properties: {
@@ -763,7 +996,8 @@
         name: 'WoodMapper trail',
         exportedAt: nowIso(),
         totalPoints: state.points.length,
-        totalDistanceM: Math.round(state.totalDistanceM)
+        totalDistanceM: Math.round(state.totalDistanceM),
+        totalHotspots: state.hotspots.length
       },
       geometry: {
         type: 'MultiPoint',
@@ -783,7 +1017,7 @@
   }
 
   function exportGPX() {
-    if (state.points.length === 0) { showToast('No trail to export yet.'); return; }
+    if (state.points.length === 0 && state.hotspots.length === 0) { showToast('Nothing to export yet.'); return; }
     const name = 'WoodMapper trail ' + dateStamp();
     let gpx = '<?xml version="1.0" encoding="UTF-8"?>\n';
     gpx += '<gpx version="1.1" creator="WoodMapper" xmlns="http://www.topografix.com/GPX/1/1" ';
@@ -793,6 +1027,16 @@
     gpx += '    <name>' + escapeXml(name) + '</name>\n';
     gpx += '    <time>' + escapeXml(nowIso()) + '</time>\n';
     gpx += '  </metadata>\n';
+
+    // Hotspots as waypoints
+    state.hotspots.forEach((h) => {
+      gpx += '  <wpt lat="' + Number(h.lat).toFixed(7) + '" lon="' + Number(h.lon).toFixed(7) + '">';
+      gpx += '<name>' + escapeXml(h.note || 'Wood hotspot') + '</name>';
+      if (h.t) gpx += '<time>' + escapeXml(h.t) + '</time>';
+      gpx += '<desc>' + escapeXml(h.note || 'Wood hotspot') + '</desc>';
+      gpx += '<sym>Wood</sym></wpt>\n';
+    });
+
     gpx += '  <trk>\n';
     gpx += '    <name>' + escapeXml(name) + '</name>\n';
 
@@ -830,21 +1074,36 @@
         const text = String(reader.result || '');
         const name = (file.name || '').toLowerCase();
         let imported = [];
+        let importedHotspots = [];
         if (name.endsWith('.gpx') || text.indexOf('<gpx') !== -1) {
           imported = parseGpx(text);
+          importedHotspots = parseGpxHotspots(text);
         } else {
-          imported = parseGeoJson(text);
+          const parsed = parseGeoJsonWithHotspots(text);
+          imported = parsed.points;
+          importedHotspots = parsed.hotspots;
         }
-        if (imported.length === 0) {
-          showToast('No track points found in that file.', 'error');
+        if (imported.length === 0 && importedHotspots.length === 0) {
+          showToast('No track points or hotspots found in that file.', 'error');
           return;
         }
-        mergeImportedPoints(imported);
-        renderTrail();
+        if (imported.length > 0) {
+          mergeImportedPoints(imported);
+          renderTrail();
+          scheduleSave();
+          fitToTrail();
+        }
+        if (importedHotspots.length > 0) {
+          mergeImportedHotspots(importedHotspots);
+          renderHotspots();
+          renderHotspotList();
+          persistHotspotsNow();
+        }
         updateStats();
-        scheduleSave();
-        fitToTrail();
-        showToast('Imported ' + imported.length + ' points.');
+        const parts = [];
+        if (imported.length) parts.push(imported.length + ' points');
+        if (importedHotspots.length) parts.push(importedHotspots.length + ' hotspots');
+        showToast('Imported ' + parts.join(' and ') + '.');
       } catch (e) {
         console.error('Import failed', e);
         showToast('Could not import that file.', 'error');
@@ -892,9 +1151,54 @@
     return normalizeImported(points);
   }
 
+  function parseGpxHotspots(text) {
+    const parser = new DOMParser();
+    const doc = parser.parseFromString(text, 'application/xml');
+    const err = doc.querySelector('parsererror');
+    if (err) return [];
+    const out = [];
+    const wpts = Array.from(doc.getElementsByTagName('wpt'));
+    wpts.forEach((pt) => {
+      const lat = parseFloat(pt.getAttribute('lat'));
+      const lon = parseFloat(pt.getAttribute('lon'));
+      if (!isFinite(lat) || !isFinite(lon)) return;
+      const nameEl = pt.getElementsByTagName('name')[0];
+      const descEl = pt.getElementsByTagName('desc')[0];
+      const timeEl = pt.getElementsByTagName('time')[0];
+      const note = (nameEl && nameEl.textContent.trim()) || (descEl && descEl.textContent.trim()) || 'Wood hotspot';
+      const t = timeEl ? timeEl.textContent.trim() : null;
+      out.push(normalizeHotspot({ lat, lon, t, note }));
+    });
+    return out;
+  }
+
+  function mergeImportedHotspots(imported) {
+    const seen = new Set(state.hotspots.map(h => h.id));
+    imported.forEach((h) => {
+      const n = normalizeHotspot(h);
+      const key = n.id;
+      // Also skip near-duplicates by location+note+time to avoid repeated imports.
+      const dup = state.hotspots.some(x =>
+        Math.abs(x.lat - n.lat) < 0.00005 &&
+        Math.abs(x.lon - n.lon) < 0.00005 &&
+        (x.note || '') === (n.note || '') &&
+        (x.t || '') === (n.t || '')
+      );
+      if (dup) return;
+      if (seen.has(key)) n.id = uid();
+      seen.add(n.id);
+      state.hotspots.push(n);
+    });
+  }
+
   function parseGeoJson(text) {
+    return parseGeoJsonWithHotspots(text).points;
+  }
+
+  function parseGeoJsonWithHotspots(text) {
     const obj = JSON.parse(text);
     const points = [];
+    const hotspots = [];
 
     function pushCoord(coord, t, acc) {
       if (!Array.isArray(coord) || coord.length < 2) return;
@@ -904,9 +1208,23 @@
       points.push({ lat, lon, t: t || null, acc: isFinite(acc) ? acc : null });
     }
 
+    function pushHotspot(coord, props) {
+      if (!Array.isArray(coord) || coord.length < 2) return;
+      const lon = Number(coord[0]);
+      const lat = Number(coord[1]);
+      if (!isFinite(lat) || !isFinite(lon)) return;
+      hotspots.push(normalizeHotspot({
+        id: props && props.id,
+        lat, lon,
+        t: (props && (props.time || props.t)) || null,
+        note: (props && (props.note || props.name || props.title)) || 'Wood hotspot'
+      }));
+    }
+
     function handleGeometry(geom, props, startNewSegment) {
       if (!geom) return;
       const type = geom.type;
+      const p = props || {};
       if (type === 'LineString') {
         if (startNewSegment && points.length > 0) points[points.length - 1]._segBreakAfter = true;
         const coords = geom.coordinates || [];
@@ -924,11 +1242,17 @@
           if (points.length > 0) points[points.length - 1]._segBreakAfter = true;
         });
       } else if (type === 'Point') {
-        pushCoord(geom.coordinates, props && props.time, props && props.accuracy);
+        if (p.kind === 'wood-hotspot' || p.hotspot === true || p.type === 'wood-hotspot') {
+          pushHotspot(geom.coordinates, p);
+        } else {
+          // Generic point: treat as hotspot if it has a note/name and isn't metadata-like.
+          if (p.note || p.name || p.title) pushHotspot(geom.coordinates, p);
+        }
       } else if (type === 'MultiPoint') {
-        (geom.coordinates || []).forEach(c => pushCoord(c));
+        // MultiPoint is used for trail metadata in our exports; ignore as trail points unless no line data exists.
+        // We'll handle fallback below.
       } else if (type === 'GeometryCollection') {
-        (geom.geometries || []).forEach(g => handleGeometry(g, props, true));
+        (geom.geometries || []).forEach(g => handleGeometry(g, p, true));
       }
     }
 
@@ -937,7 +1261,6 @@
         if (!f) return;
         const props = f.properties || {};
         // Skip metadata-only features that carry points as geometry but aren't the trail we want to double-import.
-        // If it's a MultiPoint metadata feature, ignore it (we already got LineStrings).
         if (props.kind === 'trail-metadata' && f.geometry && f.geometry.type === 'MultiPoint') return;
         handleGeometry(f.geometry, props, true);
       });
@@ -947,16 +1270,21 @@
       handleGeometry(obj, null, true);
     }
 
-    // If we got nothing from LineStrings (e.g. only metadata multipoint), try accepting multipoint
+    // If we got nothing from LineStrings (e.g. only metadata multipoint), try accepting multipoint as trail points
     if (points.length === 0 && obj.type === 'FeatureCollection') {
       (obj.features || []).forEach((f) => {
         if (f && f.geometry && f.geometry.type === 'MultiPoint') {
-          (f.geometry.coordinates || []).forEach(c => pushCoord(c));
+          (f.geometry.coordinates || []).forEach(c => {
+            if (!Array.isArray(c) || c.length < 2) return;
+            const lon = Number(c[0]); const lat = Number(c[1]);
+            if (!isFinite(lat) || !isFinite(lon)) return;
+            points.push({ lat, lon, t: null, acc: null });
+          });
         }
       });
     }
 
-    return normalizeImported(points);
+    return { points: normalizeImported(points), hotspots };
   }
 
   function normalizeImported(points) {
@@ -1105,6 +1433,7 @@
 
     $('btnFollow').addEventListener('click', toggleFollow);
     $('btnRecord').addEventListener('click', () => { toggleRecording(); saveSettings(); });
+    $('btnAddHotspot').addEventListener('click', addWoodHotspot);
 
     $('trailWindow').addEventListener('change', (e) => {
       const val = e.target.value;
@@ -1126,6 +1455,16 @@
       handleImportFile(file);
     });
     $('btnClear').addEventListener('click', clearTrail);
+
+    $('hotspotList').addEventListener('click', (e) => {
+      const btn = e.target.closest('button[data-action]');
+      if (!btn) return;
+      const id = btn.getAttribute('data-id');
+      const action = btn.getAttribute('data-action');
+      if (!id) return;
+      if (action === 'goto') focusHotspot(id);
+      if (action === 'delete') deleteHotspot(id);
+    });
 
     // Close menu on Escape
     document.addEventListener('keydown', (e) => {
@@ -1151,6 +1490,7 @@
 
     state.db = await openDb();
     await loadTrail();
+    await loadHotspots();
     updateStats();
 
     initMap();
@@ -1175,6 +1515,8 @@
     }
 
     renderTrail();
+    renderHotspots();
+    renderHotspotList();
 
     // If we have a trail, show it; otherwise try to locate
     if (state.points.length > 0) {
