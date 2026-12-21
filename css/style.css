@@ -241,12 +241,13 @@ svg { display: block; }
 .fab-stack {
   position: absolute;
   right: calc(14px + var(--safe-right));
-  bottom: calc(24px + var(--safe-bottom));
-  z-index: 500;
+  bottom: calc(52px + var(--safe-bottom));
+  z-index: 1100;
   display: flex;
   flex-direction: column;
   align-items: flex-end;
   gap: 12px;
+  pointer-events: auto;
 }
 .fab {
   display: inline-flex;

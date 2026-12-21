@@ -848,59 +848,61 @@
   }
 
   async function addWoodHotspot() {
-    let lat, lon;
-    if (state.lastFix && isFinite(state.lastFix.lat) && isFinite(state.lastFix.lon)) {
-      lat = state.lastFix.lat;
-      lon = state.lastFix.lon;
-    } else {
-      try {
-        setStatus('Getting location for hotspot…', '');
-        const pos = await getCurrentPositionOnce();
-        lat = pos.coords.latitude;
-        lon = pos.coords.longitude;
-        updatePositionUI(lat, lon, pos.coords.accuracy, null, pos.coords.speed);
-      } catch (e) {
-        console.warn('Could not get location for hotspot', e);
-        showToast('Could not get your location. Enable GPS and try again.', 'error');
-        setStatus(state.recording ? 'Recording' : 'Paused', state.recording ? 'recording' : 'paused');
+    const btn = $('btnAddHotspot');
+    if (btn) btn.disabled = true;
+    try {
+      let lat, lon;
+      if (state.lastFix && isFinite(state.lastFix.lat) && isFinite(state.lastFix.lon)) {
+        lat = state.lastFix.lat;
+        lon = state.lastFix.lon;
+      } else if (state.map) {
+        // Fallback for desktop/testing: use map center if no GPS fix yet.
+        const c = state.map.getCenter();
+        lat = c.lat;
+        lon = c.lng;
+        showToast('No GPS fix yet; using map center for this hotspot.');
+      } else {
+        showToast('Map not ready yet.', 'error');
         return;
       }
-    }
 
-    const defaultNote = 'Fallen tree / firewood';
-    const noteInput = window.prompt('Wood hotspot note (what did you find?)', defaultNote);
-    if (noteInput === null) {
+      const defaultNote = 'Fallen tree / firewood';
+      const noteInput = window.prompt('Wood hotspot note (what did you find?)', defaultNote);
+      if (noteInput === null) {
+        setStatus(state.recording ? 'Recording' : 'Paused', state.recording ? 'recording' : 'paused');
+        return; // cancelled
+      }
+      const note = noteInput.trim() || defaultNote;
+
+      const hotspot = {
+        id: uid(),
+        lat,
+        lon,
+        t: nowIso(),
+        note
+      };
+      state.hotspots.push(hotspot);
+      renderHotspots();
+      renderHotspotList();
+      updateStats();
+      persistHotspotsNow();
+
+      if (state.map) {
+        panTo([lat, lon], Math.max(state.map.getZoom(), 17));
+        // Open popup for the newly added marker
+        state.hotspotLayer.eachLayer((layer) => {
+          const ll = layer.getLatLng && layer.getLatLng();
+          if (ll && Math.abs(ll.lat - lat) < 1e-7 && Math.abs(ll.lng - lon) < 1e-7) {
+            layer.openPopup();
+          }
+        });
+      }
+
       setStatus(state.recording ? 'Recording' : 'Paused', state.recording ? 'recording' : 'paused');
-      return; // cancelled
+      showToast('Wood hotspot saved.');
+    } finally {
+      if (btn) btn.disabled = false;
     }
-    const note = noteInput.trim() || defaultNote;
-
-    const hotspot = {
-      id: uid(),
-      lat,
-      lon,
-      t: nowIso(),
-      note
-    };
-    state.hotspots.push(hotspot);
-    renderHotspots();
-    renderHotspotList();
-    updateStats();
-    persistHotspotsNow();
-
-    if (state.map) {
-      panTo([lat, lon], Math.max(state.map.getZoom(), 17));
-      // Open popup for the newly added marker
-      state.hotspotLayer.eachLayer((layer) => {
-        const ll = layer.getLatLng && layer.getLatLng();
-        if (ll && Math.abs(ll.lat - lat) < 1e-7 && Math.abs(ll.lng - lon) < 1e-7) {
-          layer.openPopup();
-        }
-      });
-    }
-
-    setStatus(state.recording ? 'Recording' : 'Paused', state.recording ? 'recording' : 'paused');
-    showToast('Wood hotspot saved.');
   }
 
   function focusHotspot(id) {
@@ -1433,7 +1435,8 @@
 
     $('btnFollow').addEventListener('click', toggleFollow);
     $('btnRecord').addEventListener('click', () => { toggleRecording(); saveSettings(); });
-    $('btnAddHotspot').addEventListener('click', addWoodHotspot);
+    const addHotspotBtn = $('btnAddHotspot');
+    if (addHotspotBtn) addHotspotBtn.addEventListener('click', addWoodHotspot);
 
     $('trailWindow').addEventListener('change', (e) => {
       const val = e.target.value;
