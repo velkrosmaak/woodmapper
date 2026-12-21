@@ -917,6 +917,7 @@
     resetHotspotModal();
     const modal = $('hotspotModal');
     if (!modal) return;
+    modal.hidden = false;
     modal.classList.add('open');
     modal.setAttribute('aria-hidden', 'false');
     // Focus note field after paint
@@ -931,6 +932,7 @@
     if (!modal) return;
     modal.classList.remove('open');
     modal.setAttribute('aria-hidden', 'true');
+    modal.hidden = true;
     resetHotspotModal();
   }
 
@@ -1683,6 +1685,7 @@
   async function init() {
     loadSettings();
     bindUI();
+    closeHotspotModal();
     syncRecordButton();
     syncFollowButton();
     const trailWindowSelect = $('trailWindow');

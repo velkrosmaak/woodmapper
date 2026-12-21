@@ -451,6 +451,7 @@ svg { display: block; }
 .wood-hotspot-pin span { transform: translateY(-1px); }
 
 /* Modal */
+.modal-backdrop[hidden] { display: none !important; }
 .modal-backdrop {
   position: fixed;
   inset: 0;
