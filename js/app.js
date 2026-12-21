@@ -918,6 +918,7 @@
     const modal = $('hotspotModal');
     if (!modal) return;
     modal.hidden = false;
+    modal.style.display = 'flex';
     modal.classList.add('open');
     modal.setAttribute('aria-hidden', 'false');
     // Focus note field after paint
@@ -933,6 +934,7 @@
     modal.classList.remove('open');
     modal.setAttribute('aria-hidden', 'true');
     modal.hidden = true;
+    modal.style.display = 'none';
     resetHotspotModal();
   }
 
