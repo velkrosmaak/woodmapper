@@ -1161,15 +1161,16 @@
       if (typeof L !== 'undefined' && L && L.DomEvent) {
         L.DomEvent.disableClickPropagation(hudEl);
         L.DomEvent.disableScrollPropagation(hudEl);
+        const stop = L.DomEvent.stopPropagation;
+        ['pointerdown', 'mousedown', 'touchstart', 'touchend', 'click', 'dblclick', 'contextmenu'].forEach((evt) => {
+          L.DomEvent.on(hudEl, evt, stop);
+        });
       }
-      // Extra safety for touch/pointer dragging on mobile browsers.
-      ['pointerdown', 'mousedown', 'touchstart', 'touchend', 'click'].forEach((evt) => {
-        hudEl.addEventListener(evt, (e) => e.stopPropagation(), { passive: true });
-      });
     }
     if (trailWindowSelect) {
-      ['pointerdown', 'mousedown', 'touchstart', 'touchend', 'click'].forEach((evt) => {
-        trailWindowSelect.addEventListener(evt, (e) => e.stopPropagation());
+      const stop = (e) => e.stopPropagation();
+      ['pointerdown', 'mousedown', 'touchstart', 'touchend', 'click', 'dblclick'].forEach((evt) => {
+        trailWindowSelect.addEventListener(evt, stop);
       });
     }
 
