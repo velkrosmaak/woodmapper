@@ -1626,16 +1626,23 @@
     });
     $('btnClear').addEventListener('click', clearTrail);
 
-    // Hotspot modal
-    $('btnHotspotCancel').addEventListener('click', closeHotspotModal);
-    $('btnHotspotCancelX').addEventListener('click', closeHotspotModal);
-    $('btnHotspotSave').addEventListener('click', saveHotspotFromModal);
-    $('btnHotspotPhoto').addEventListener('click', () => $('hotspotPhotoInput').click());
-    $('hotspotPhotoInput').addEventListener('change', (e) => {
+    // Hotspot modal (guarded so stale/partial deployments don't break the whole UI)
+    const hotspotCancel = $('btnHotspotCancel');
+    const hotspotCancelX = $('btnHotspotCancelX');
+    const hotspotSave = $('btnHotspotSave');
+    const hotspotPhotoBtn = $('btnHotspotPhoto');
+    const hotspotPhotoInput = $('hotspotPhotoInput');
+    const hotspotPhotoRemove = $('btnHotspotPhotoRemove');
+    const hotspotModal = $('hotspotModal');
+    if (hotspotCancel) hotspotCancel.addEventListener('click', closeHotspotModal);
+    if (hotspotCancelX) hotspotCancelX.addEventListener('click', closeHotspotModal);
+    if (hotspotSave) hotspotSave.addEventListener('click', saveHotspotFromModal);
+    if (hotspotPhotoBtn && hotspotPhotoInput) hotspotPhotoBtn.addEventListener('click', () => hotspotPhotoInput.click());
+    if (hotspotPhotoInput) hotspotPhotoInput.addEventListener('change', (e) => {
       const file = e.target.files && e.target.files[0];
       handleHotspotPhotoSelected(file);
     });
-    $('btnHotspotPhotoRemove').addEventListener('click', () => {
+    if (hotspotPhotoRemove) hotspotPhotoRemove.addEventListener('click', () => {
       state.pendingHotspotPhotoDataUrl = null;
       const input = $('hotspotPhotoInput');
       const preview = $('hotspotPhotoPreview');
@@ -1646,7 +1653,7 @@
       if (wrap) wrap.style.display = 'none';
       if (removeBtn) removeBtn.style.display = 'none';
     });
-    $('hotspotModal').addEventListener('click', (e) => {
+    if (hotspotModal) hotspotModal.addEventListener('click', (e) => {
       if (e.target === e.currentTarget) closeHotspotModal();
     });
 
