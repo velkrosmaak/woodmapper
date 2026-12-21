@@ -33,9 +33,42 @@
       </div>
       <div class="topbar-actions">
         <div class="topbar-stats" aria-label="Trip stats">
-          <div class="top-stat"><span class="top-stat-label">Speed</span> <span class="top-stat-value" id="hudSpeed">--</span></div>
-          <div class="top-stat"><span class="top-stat-label">Dist</span> <span class="top-stat-value" id="hudDistance">0.0 km</span></div>
-          <div class="top-stat"><span class="top-stat-label">Pts</span> <span class="top-stat-value" id="hudPoints">0</span></div>
+          <div class="top-stat" title="Speed">
+            <span class="top-stat-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M12 21a9 9 0 1 1 9-9"/>
+                <path d="M12 7v5l3 2"/>
+                <path d="M16.5 16.5 19 19"/>
+              </svg>
+            </span>
+            <span class="sr-only">Speed</span>
+            <span class="top-stat-value" id="hudSpeed">--</span>
+          </div>
+          <div class="top-stat" title="Distance">
+            <span class="top-stat-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M4 19h4"/>
+                <path d="M16 5h4"/>
+                <circle cx="6" cy="17" r="2"/>
+                <circle cx="18" cy="7" r="2"/>
+                <path d="M8 17c4 0 4-10 8-10"/>
+              </svg>
+            </span>
+            <span class="sr-only">Distance</span>
+            <span class="top-stat-value" id="hudDistance">0.0 km</span>
+          </div>
+          <div class="top-stat" title="Trail points">
+            <span class="top-stat-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                <circle cx="6" cy="7" r="1.5" fill="currentColor" stroke="none"/>
+                <circle cx="12" cy="12" r="1.5" fill="currentColor" stroke="none"/>
+                <circle cx="18" cy="17" r="1.5" fill="currentColor" stroke="none"/>
+                <path d="M7.5 8.2 10.5 10.8M13.5 13.2l3 2.6"/>
+              </svg>
+            </span>
+            <span class="sr-only">Points</span>
+            <span class="top-stat-value" id="hudPoints">0</span>
+          </div>
         </div>
         <label class="trail-window-wrap" title="Show trail for selected timespan">
           <span class="trail-window-label">Show</span>
