@@ -1154,6 +1154,25 @@
     updateStats();
 
     initMap();
+
+    // Prevent map drag/tap from stealing interactions from HUD controls (e.g. timespan dropdown).
+    const hudEl = document.querySelector('.hud');
+    if (hudEl) {
+      if (typeof L !== 'undefined' && L && L.DomEvent) {
+        L.DomEvent.disableClickPropagation(hudEl);
+        L.DomEvent.disableScrollPropagation(hudEl);
+      }
+      // Extra safety for touch/pointer dragging on mobile browsers.
+      ['pointerdown', 'mousedown', 'touchstart', 'touchend', 'click'].forEach((evt) => {
+        hudEl.addEventListener(evt, (e) => e.stopPropagation(), { passive: true });
+      });
+    }
+    if (trailWindowSelect) {
+      ['pointerdown', 'mousedown', 'touchstart', 'touchend', 'click'].forEach((evt) => {
+        trailWindowSelect.addEventListener(evt, (e) => e.stopPropagation());
+      });
+    }
+
     renderTrail();
 
     // If we have a trail, show it; otherwise try to locate
