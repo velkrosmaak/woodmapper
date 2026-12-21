@@ -120,6 +120,12 @@ svg { display: block; }
 .icon-btn:hover { background: var(--surface-alt); }
 .icon-btn:active { background: #eef2f0; }
 .icon-btn-ghost { color: var(--ink-muted); }
+.icon-btn-wood {
+  color: #7a4a1f;
+  background: #fff7ea;
+  border: 1px solid #ecdcc6;
+}
+.icon-btn-wood:hover { background: #ffefda; }
 
 /* Map */
 .map-wrap { position: relative; flex: 1 1 auto; min-height: 0; }
@@ -294,12 +300,14 @@ svg { display: block; }
 .fab-wood {
   min-height: 48px;
   padding: 0 18px;
-  background: #fffaf3;
-  color: #7a4a1f;
-  border-color: #ead8bf;
+  background: #8a5a2b;
+  color: #fffaf2;
+  border-color: #7a4a1f;
   box-shadow: var(--shadow);
+  opacity: 1;
 }
-.fab-wood:hover { background: #fff3df; }
+.fab-wood:hover { background: #734a22; }
+.fab-wood:disabled { opacity: 0.7; cursor: wait; }
 .fab-label { line-height: 1; }
 
 /* Menu panel */

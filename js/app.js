@@ -849,7 +849,9 @@
 
   async function addWoodHotspot() {
     const btn = $('btnAddHotspot');
+    const btnTop = $('btnAddHotspotTop');
     if (btn) btn.disabled = true;
+    if (btnTop) btnTop.disabled = true;
     try {
       let lat, lon;
       if (state.lastFix && isFinite(state.lastFix.lat) && isFinite(state.lastFix.lon)) {
@@ -860,19 +862,24 @@
         const c = state.map.getCenter();
         lat = c.lat;
         lon = c.lng;
-        showToast('No GPS fix yet; using map center for this hotspot.');
       } else {
         showToast('Map not ready yet.', 'error');
         return;
       }
 
       const defaultNote = 'Fallen tree / firewood';
-      const noteInput = window.prompt('Wood hotspot note (what did you find?)', defaultNote);
-      if (noteInput === null) {
-        setStatus(state.recording ? 'Recording' : 'Paused', state.recording ? 'recording' : 'paused');
-        return; // cancelled
+      let noteInput = null;
+      try {
+        noteInput = window.prompt('Wood hotspot note (what did you find?)', defaultNote);
+      } catch (e) {
+        console.warn('Prompt failed, using default note', e);
+        noteInput = defaultNote;
       }
-      const note = noteInput.trim() || defaultNote;
+      if (noteInput === null) {
+        // User cancelled prompt
+        return;
+      }
+      const note = String(noteInput).trim() || defaultNote;
 
       const hotspot = {
         id: uid(),
@@ -885,7 +892,7 @@
       renderHotspots();
       renderHotspotList();
       updateStats();
-      persistHotspotsNow();
+      await persistHotspotsNow();
 
       if (state.map) {
         panTo([lat, lon], Math.max(state.map.getZoom(), 17));
@@ -898,10 +905,14 @@
         });
       }
 
-      setStatus(state.recording ? 'Recording' : 'Paused', state.recording ? 'recording' : 'paused');
       showToast('Wood hotspot saved.');
+    } catch (e) {
+      console.error('Failed to add hotspot', e);
+      showToast('Could not save hotspot.', 'error');
     } finally {
       if (btn) btn.disabled = false;
+      if (btnTop) btnTop.disabled = false;
+      setStatus(state.recording ? 'Recording' : 'Paused', state.recording ? 'recording' : 'paused');
     }
   }
 
@@ -1437,6 +1448,8 @@
     $('btnRecord').addEventListener('click', () => { toggleRecording(); saveSettings(); });
     const addHotspotBtn = $('btnAddHotspot');
     if (addHotspotBtn) addHotspotBtn.addEventListener('click', addWoodHotspot);
+    const addHotspotTopBtn = $('btnAddHotspotTop');
+    if (addHotspotTopBtn) addHotspotTopBtn.addEventListener('click', addWoodHotspot);
 
     $('trailWindow').addEventListener('change', (e) => {
       const val = e.target.value;
@@ -1504,17 +1517,13 @@
       if (typeof L !== 'undefined' && L && L.DomEvent) {
         L.DomEvent.disableClickPropagation(hudEl);
         L.DomEvent.disableScrollPropagation(hudEl);
-        const stop = L.DomEvent.stopPropagation;
-        ['pointerdown', 'mousedown', 'touchstart', 'touchend', 'click', 'dblclick', 'contextmenu'].forEach((evt) => {
-          L.DomEvent.on(hudEl, evt, stop);
-        });
       }
     }
-    if (trailWindowSelect) {
-      const stop = (e) => e.stopPropagation();
-      ['pointerdown', 'mousedown', 'touchstart', 'touchend', 'click', 'dblclick'].forEach((evt) => {
-        trailWindowSelect.addEventListener(evt, stop);
-      });
+    // Also prevent map from stealing taps on floating action buttons.
+    const fabStack = document.querySelector('.fab-stack');
+    if (fabStack && typeof L !== 'undefined' && L && L.DomEvent) {
+      L.DomEvent.disableClickPropagation(fabStack);
+      L.DomEvent.disableScrollPropagation(fabStack);
     }
 
     renderTrail();
