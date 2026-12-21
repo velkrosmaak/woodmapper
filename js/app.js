@@ -48,11 +48,12 @@
     points: [],           // [{lat, lon, t, acc}]
     segments: [],         // array of point arrays (split on jumps/pauses)
     totalDistanceM: 0,
-    hotspots: [],         // [{id, lat, lon, t, note}]
+    hotspots: [],         // [{id, lat, lon, t, note, photoDataUrl}]
     recording: true,
     following: true,
     trailWindow: 'all',   // 'all' or number of days as string
     watchId: null,
+    wakeLock: null,
     lastSavedJson: '',
     saveTimer: null,
     db: null,
@@ -67,6 +68,7 @@
     lastFix: null,
     userPanned: false,
     forceNewSegment: false,
+    pendingHotspotPhotoDataUrl: null,
   };
 
   // -------------------- Utilities --------------------
@@ -206,7 +208,8 @@
       lat: Number(h.lat),
       lon: Number(h.lon),
       t: h.t || nowIso(),
-      note: typeof h.note === 'string' ? h.note : ''
+      note: typeof h.note === 'string' ? h.note : '',
+      photoDataUrl: typeof h.photoDataUrl === 'string' ? h.photoDataUrl : null
     };
   }
 
@@ -538,7 +541,16 @@
       const marker = L.marker([h.lat, h.lon], { icon: makeHotspotIcon(), keyboard: true });
       const when = h.t ? new Date(h.t).toLocaleString() : 'Unknown time';
       const note = h.note ? escapeHtml(h.note) : 'Wood hotspot';
-      marker.bindPopup('<strong>' + note + '</strong><br><span style="color:#5f6f66">' + escapeHtml(when) + '</span>');
+      const photo = h.photoDataUrl
+        ? '<img class="hotspot-popup-img" src="' + h.photoDataUrl + '" alt="Wood hotspot photo">'
+        : '';
+      marker.bindPopup(
+        '<div class="hotspot-popup">' +
+          '<strong>' + note + '</strong><br>' +
+          '<span style="color:#5f6f66">' + escapeHtml(when) + '</span>' +
+          photo +
+        '</div>'
+      );
       marker.addTo(state.hotspotLayer);
     });
   }
@@ -557,11 +569,15 @@
       item.className = 'hotspot-item';
       const when = h.t ? new Date(h.t).toLocaleString() : 'Unknown time';
       const coords = h.lat.toFixed(5) + ', ' + h.lon.toFixed(5);
+      const photo = h.photoDataUrl
+        ? '<img class="hotspot-thumb" src="' + h.photoDataUrl + '" alt="Wood hotspot photo" loading="lazy">'
+        : '';
       item.innerHTML =
         '<div class="hotspot-main">' +
           '<div class="hotspot-name">' + escapeHtml(h.note || 'Wood hotspot') + '</div>' +
           '<div class="hotspot-meta">' + escapeHtml(when) + '<br>' + escapeHtml(coords) + '</div>' +
           '<span class="hotspot-badge">🪵 firewood</span>' +
+          photo +
         '</div>' +
         '<div class="hotspot-actions">' +
           '<button class="hotspot-btn" type="button" data-action="goto" data-id="' + escapeHtml(h.id) + '" aria-label="Show on map" title="Show on map">' +
@@ -664,6 +680,41 @@
     $('hudSpeed').textContent = fmtSpeed(speed);
   }
 
+  // -------------------- Wake lock (keep screen on while recording) --------------------
+  async function requestWakeLock() {
+    try {
+      if (!('wakeLock' in navigator)) return;
+      if (!state.recording) return;
+      if (document.visibilityState !== 'visible') return;
+      if (state.wakeLock) return;
+      state.wakeLock = await navigator.wakeLock.request('screen');
+      state.wakeLock.addEventListener('release', () => { state.wakeLock = null; });
+    } catch (e) {
+      // Wake lock can fail due to battery/policy; not fatal.
+      state.wakeLock = null;
+      console.warn('Wake lock request failed', e);
+    }
+  }
+
+  async function releaseWakeLock() {
+    try {
+      if (state.wakeLock) {
+        await state.wakeLock.release();
+      }
+    } catch (e) {
+      // ignore
+    } finally {
+      state.wakeLock = null;
+    }
+  }
+
+  async function syncWakeLock() {
+    if (state.recording) {
+      await requestWakeLock();
+    } else {
+      await releaseWakeLock();
+    }
+  }
   // -------------------- Geolocation --------------------
   function startWatching() {
     if (!('geolocation' in navigator)) {
@@ -778,7 +829,7 @@
     btn.setAttribute('aria-pressed', state.following ? 'true' : 'false');
   }
 
-  function toggleRecording() {
+  async function toggleRecording() {
     state.recording = !state.recording;
     syncRecordButton();
     if (state.recording) {
@@ -796,6 +847,7 @@
       flushSave();
     }
     saveSettings();
+    await syncWakeLock();
   }
 
   function toggleFollow() {
@@ -847,11 +899,114 @@
     });
   }
 
+  function resetHotspotModal() {
+    state.pendingHotspotPhotoDataUrl = null;
+    const note = $('hotspotNoteInput');
+    const input = $('hotspotPhotoInput');
+    const previewWrap = $('hotspotPhotoPreviewWrap');
+    const preview = $('hotspotPhotoPreview');
+    const removeBtn = $('btnHotspotPhotoRemove');
+    if (note) note.value = '';
+    if (input) input.value = '';
+    if (preview) preview.src = '';
+    if (previewWrap) previewWrap.style.display = 'none';
+    if (removeBtn) removeBtn.style.display = 'none';
+  }
+
+  function openHotspotModal() {
+    resetHotspotModal();
+    const modal = $('hotspotModal');
+    if (!modal) return;
+    modal.classList.add('open');
+    modal.setAttribute('aria-hidden', 'false');
+    // Focus note field after paint
+    setTimeout(() => {
+      const note = $('hotspotNoteInput');
+      if (note) note.focus();
+    }, 50);
+  }
+
+  function closeHotspotModal() {
+    const modal = $('hotspotModal');
+    if (!modal) return;
+    modal.classList.remove('open');
+    modal.setAttribute('aria-hidden', 'true');
+    resetHotspotModal();
+  }
+
+  function readFileAsDataUrl(file) {
+    return new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onerror = () => reject(new Error('Could not read file'));
+      reader.onload = () => resolve(String(reader.result || ''));
+      reader.readAsDataURL(file);
+    });
+  }
+
+  function loadImage(src) {
+    return new Promise((resolve, reject) => {
+      const img = new Image();
+      img.onload = () => resolve(img);
+      img.onerror = () => reject(new Error('Could not load image'));
+      img.src = src;
+    });
+  }
+
+  async function resizeImageDataUrl(dataUrl, maxDim, quality) {
+    // Downscale photos so localStorage/IndexedDB stays reasonable on mobile.
+    try {
+      const img = await loadImage(dataUrl);
+      const w = img.naturalWidth || img.width;
+      const h = img.naturalHeight || img.height;
+      if (!w || !h) return dataUrl;
+      const scale = Math.min(1, maxDim / Math.max(w, h));
+      const tw = Math.max(1, Math.round(w * scale));
+      const th = Math.max(1, Math.round(h * scale));
+      const canvas = document.createElement('canvas');
+      canvas.width = tw;
+      canvas.height = th;
+      const ctx = canvas.getContext('2d');
+      if (!ctx) return dataUrl;
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(0, 0, tw, th);
+      ctx.drawImage(img, 0, 0, tw, th);
+      return canvas.toDataURL('image/jpeg', quality);
+    } catch (e) {
+      console.warn('Image resize failed, using original', e);
+      return dataUrl;
+    }
+  }
+
+  async function handleHotspotPhotoSelected(file) {
+    if (!file) return;
+    if (!file.type || !file.type.startsWith('image/')) {
+      showToast('Please select an image file.', 'error');
+      return;
+    }
+    try {
+      const raw = await readFileAsDataUrl(file);
+      const resized = await resizeImageDataUrl(raw, 1600, 0.82);
+      state.pendingHotspotPhotoDataUrl = resized;
+      const preview = $('hotspotPhotoPreview');
+      const wrap = $('hotspotPhotoPreviewWrap');
+      const removeBtn = $('btnHotspotPhotoRemove');
+      if (preview) preview.src = resized;
+      if (wrap) wrap.style.display = 'block';
+      if (removeBtn) removeBtn.style.display = 'inline-flex';
+    } catch (e) {
+      console.error('Photo load failed', e);
+      showToast('Could not load that photo.', 'error');
+    }
+  }
+
   async function addWoodHotspot() {
-    const btn = $('btnAddHotspot');
-    const btnTop = $('btnAddHotspotTop');
+    // Open the modal (location is captured at save time).
+    openHotspotModal();
+  }
+
+  async function saveHotspotFromModal() {
+    const btn = $('btnHotspotSave');
     if (btn) btn.disabled = true;
-    if (btnTop) btnTop.disabled = true;
     try {
       let lat, lon;
       if (state.lastFix && isFinite(state.lastFix.lat) && isFinite(state.lastFix.lon)) {
@@ -867,32 +1022,24 @@
         return;
       }
 
-      const defaultNote = 'Fallen tree / firewood';
-      let noteInput = null;
-      try {
-        noteInput = window.prompt('Wood hotspot note (what did you find?)', defaultNote);
-      } catch (e) {
-        console.warn('Prompt failed, using default note', e);
-        noteInput = defaultNote;
-      }
-      if (noteInput === null) {
-        // User cancelled prompt
-        return;
-      }
-      const note = String(noteInput).trim() || defaultNote;
+      const noteEl = $('hotspotNoteInput');
+      const note = (noteEl && noteEl.value ? noteEl.value.trim() : '') || 'Fallen tree / firewood';
+      const photoDataUrl = state.pendingHotspotPhotoDataUrl || null;
 
       const hotspot = {
         id: uid(),
         lat,
         lon,
         t: nowIso(),
-        note
+        note,
+        photoDataUrl
       };
       state.hotspots.push(hotspot);
       renderHotspots();
       renderHotspotList();
       updateStats();
       await persistHotspotsNow();
+      closeHotspotModal();
 
       if (state.map) {
         panTo([lat, lon], Math.max(state.map.getZoom(), 17));
@@ -905,13 +1052,12 @@
         });
       }
 
-      showToast('Wood hotspot saved.');
+      showToast(photoDataUrl ? 'Wood hotspot saved with photo.' : 'Wood hotspot saved.');
     } catch (e) {
       console.error('Failed to add hotspot', e);
       showToast('Could not save hotspot.', 'error');
     } finally {
       if (btn) btn.disabled = false;
-      if (btnTop) btnTop.disabled = false;
       setStatus(state.recording ? 'Recording' : 'Paused', state.recording ? 'recording' : 'paused');
     }
   }
@@ -992,7 +1138,8 @@
           id: h.id,
           name: h.note || 'Wood hotspot',
           note: h.note || '',
-          time: h.t || null
+          time: h.t || null,
+          photoDataUrl: h.photoDataUrl || null
         },
         geometry: {
           type: 'Point',
@@ -1230,7 +1377,8 @@
         id: props && props.id,
         lat, lon,
         t: (props && (props.time || props.t)) || null,
-        note: (props && (props.note || props.name || props.title)) || 'Wood hotspot'
+        note: (props && (props.note || props.name || props.title)) || 'Wood hotspot',
+        photoDataUrl: (props && (props.photoDataUrl || props.photo)) || null
       }));
     }
 
@@ -1382,20 +1530,24 @@
   }
 
   function clearTrail() {
-    if (state.points.length === 0) {
+    if (state.points.length === 0 && state.hotspots.length === 0) {
       showToast('Trail is already empty.');
       return;
     }
-    const ok = confirm('Clear the saved trail from this device? This cannot be undone. (Tip: export a GPX backup first.)');
+    const ok = confirm('Clear the saved trail AND wood hotspots from this device? This cannot be undone. (Tip: export a backup first.)');
     if (!ok) return;
     state.points = [];
     state.segments = [];
     state.totalDistanceM = 0;
+    state.hotspots = [];
     state.lastSavedJson = '';
     renderTrail();
+    renderHotspots();
+    renderHotspotList();
     updateStats();
     flushSave();
-    showToast('Trail cleared.');
+    persistHotspotsNow();
+    showToast('Trail and hotspots cleared.');
   }
 
   // -------------------- Settings --------------------
@@ -1472,6 +1624,30 @@
     });
     $('btnClear').addEventListener('click', clearTrail);
 
+    // Hotspot modal
+    $('btnHotspotCancel').addEventListener('click', closeHotspotModal);
+    $('btnHotspotCancelX').addEventListener('click', closeHotspotModal);
+    $('btnHotspotSave').addEventListener('click', saveHotspotFromModal);
+    $('btnHotspotPhoto').addEventListener('click', () => $('hotspotPhotoInput').click());
+    $('hotspotPhotoInput').addEventListener('change', (e) => {
+      const file = e.target.files && e.target.files[0];
+      handleHotspotPhotoSelected(file);
+    });
+    $('btnHotspotPhotoRemove').addEventListener('click', () => {
+      state.pendingHotspotPhotoDataUrl = null;
+      const input = $('hotspotPhotoInput');
+      const preview = $('hotspotPhotoPreview');
+      const wrap = $('hotspotPhotoPreviewWrap');
+      const removeBtn = $('btnHotspotPhotoRemove');
+      if (input) input.value = '';
+      if (preview) preview.src = '';
+      if (wrap) wrap.style.display = 'none';
+      if (removeBtn) removeBtn.style.display = 'none';
+    });
+    $('hotspotModal').addEventListener('click', (e) => {
+      if (e.target === e.currentTarget) closeHotspotModal();
+    });
+
     $('hotspotList').addEventListener('click', (e) => {
       const btn = e.target.closest('button[data-action]');
       if (!btn) return;
@@ -1482,17 +1658,26 @@
       if (action === 'delete') deleteHotspot(id);
     });
 
-    // Close menu on Escape
+    // Close menu/modal on Escape
     document.addEventListener('keydown', (e) => {
-      if (e.key === 'Escape') closeMenu();
+      if (e.key === 'Escape') {
+        closeHotspotModal();
+        closeMenu();
+      }
     });
 
     // Persist when app goes to background
     document.addEventListener('visibilitychange', () => {
-      if (document.visibilityState === 'hidden') flushSave();
+      if (document.visibilityState === 'hidden') {
+        flushSave();
+        persistHotspotsNow();
+      } else if (document.visibilityState === 'visible') {
+        // Re-acquire wake lock if needed (Android releases it when tab/app is hidden)
+        syncWakeLock();
+      }
     });
-    window.addEventListener('pagehide', flushSave);
-    window.addEventListener('beforeunload', flushSave);
+    window.addEventListener('pagehide', () => { flushSave(); persistHotspotsNow(); });
+    window.addEventListener('beforeunload', () => { flushSave(); persistHotspotsNow(); });
   }
 
   async function init() {
@@ -1542,6 +1727,7 @@
 
     // Start GPS watch (we show position even when paused)
     startWatching();
+    await syncWakeLock();
 
     registerServiceWorker();
   }

@@ -10,7 +10,9 @@ WoodMapper is a small, installable Android PWA that shows a full-screen map and 
 - **Live GPS position** with accuracy circle and follow mode
 - **Breadcrumb trail** drawn on the map as you drive (saved on the device)
 - **Pause/resume recording** (so you can stop recording without losing your trail)
-- **Export** trail as **GPX** or **GeoJSON**
+- **Wood hotspots**: mark fallen-tree/firewood spots with a note and optional photo (saved locally, shown on map + list)
+- **Screen wake lock** while recording (keeps the screen on on supported Android browsers)
+- **Export** trail as **GPX** or **GeoJSON** (includes hotspots)
 - **Import** a previously exported GPX/GeoJSON trail
 - **Works as a PWA**: installable on Android ("Add to Home screen")
 - **Offline-friendly app shell**: the app itself loads offline; map tiles need a connection (tiles you’ve viewed may be cached by the service worker)
