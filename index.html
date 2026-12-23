@@ -27,7 +27,7 @@
           </svg>
         </span>
         <div class="brand-text">
-          <div class="brand-name">WoodMapper <span style="font-size:11px;color:#7a8a82;font-weight:600">v1.1.10</span></div>
+          <div class="brand-name">WoodMapper <span style="font-size:11px;color:#7a8a82;font-weight:600">v1.1.11</span></div>
           <div class="brand-tag" id="statusText">Ready to map</div>
         </div>
       </div>
@@ -166,7 +166,7 @@
       <div class="menu-section">
         <div class="section-label">About</div>
         <p class="menu-note">WoodMapper draws a breadcrumb trail over the roads you've driven so you can see what's new to explore. Map data © OpenStreetMap contributors. Satellite imagery © Esri.</p>
-        <p class="menu-note subtle" id="versionNote">v1.1.10 · works offline for the app shell; map tiles need a connection (or a cache).</p>
+        <p class="menu-note subtle" id="versionNote">v1.1.11 · works offline for the app shell; map tiles need a connection (or a cache).</p>
       </div>
     </aside>
     <div class="menu-backdrop" id="menuBackdrop" aria-hidden="true"></div>
@@ -180,7 +180,7 @@
             <div class="modal-title" id="hotspotModalTitle">Mark wood hotspot</div>
             <div class="modal-subtitle">Save a fallen tree / firewood spot at your current location.</div>
           </div>
-          <button class="icon-btn icon-btn-ghost" id="btnHotspotCancelX" type="button" aria-label="Close">
+          <button class="icon-btn icon-btn-ghost" id="btnHotspotCancelX" type="button" aria-label="Close" onclick="window.__wmCloseHotspotModal&&window.__wmCloseHotspotModal()">
             <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true">
               <path d="M6 6l12 12M18 6 6 18"/>
             </svg>
@@ -196,11 +196,11 @@
             <span class="field-label">Photo (optional)</span>
             <div class="photo-picker">
               <input type="file" id="hotspotPhotoInput" accept="image/*" hidden>
-              <button class="btn" id="btnHotspotPhoto" type="button">
+              <button class="btn" id="btnHotspotPhoto" type="button" onclick="window.__wmHotspotPhoto&&window.__wmHotspotPhoto()">
                 <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg>
                 Add photo
               </button>
-              <button class="btn btn-ghost-small" id="btnHotspotPhotoRemove" type="button" style="display:none;">Remove photo</button>
+              <button class="btn btn-ghost-small" id="btnHotspotPhotoRemove" type="button" style="display:none;" onclick="window.__wmHotspotPhotoRemove&&window.__wmHotspotPhotoRemove()">Remove photo</button>
             </div>
             <div class="photo-preview" id="hotspotPhotoPreviewWrap" style="display:none;">
               <img id="hotspotPhotoPreview" class="photo-preview-img" alt="Selected wood photo preview">
@@ -209,8 +209,8 @@
           </div>
         </div>
         <div class="modal-actions">
-          <button class="btn btn-secondary-action" id="btnHotspotCancel" type="button">Cancel</button>
-          <button class="btn btn-primary-action" id="btnHotspotSave" type="button">Save hotspot</button>
+          <button class="btn btn-secondary-action" id="btnHotspotCancel" type="button" onclick="window.__wmCloseHotspotModal&&window.__wmCloseHotspotModal()">Cancel</button>
+          <button class="btn btn-primary-action" id="btnHotspotSave" type="button" onclick="window.__wmSaveHotspot&&window.__wmSaveHotspot()">Save hotspot</button>
         </div>
       </div>
     </div>
@@ -220,31 +220,63 @@
   <!-- Optional local config (copy js/config.example.js to js/config.js). Missing file is OK. -->
   <script src="./js/config.js" onerror="this.dataset.missing='1'"></script>
   <script>
-    // Fallback so the Mark wood button works even if app.js fails to load/bind.
-    window.__wmAddHotspot = window.__wmAddHotspot || function () {
-      try {
+    // Fallback so hotspot modal works even if app.js fails to load/bind.
+    (function () {
+      function showToast(msg, isErr) {
+        try { var t = document.getElementById('toast'); if (t) { t.textContent = msg; t.className = 'toast show' + (isErr ? ' error' : ''); setTimeout(function(){ t.className='toast' + (isErr?' error':''); }, 2500); } } catch (_) {}
+      }
+      function closeModal() {
         var m = document.getElementById('hotspotModal');
-        if (m) {
-          m.hidden = false;
-          m.removeAttribute('hidden');
-          m.classList.add('open');
-          m.style.cssText = 'display:flex !important;';
-          m.setAttribute('aria-hidden', 'false');
-          var n = document.getElementById('hotspotNoteInput');
-          if (n && n.focus) { try { n.focus(); } catch (_) {} }
-          return;
+        if (!m) return;
+        m.classList.remove('open');
+        m.setAttribute('hidden','');
+        m.hidden = true;
+        m.style.cssText = 'display:none !important;';
+        m.setAttribute('aria-hidden','true');
+      }
+      function openModal() {
+        var m = document.getElementById('hotspotModal');
+        if (!m) { alert('Wood hotspot form is not ready. Please refresh.'); return; }
+        m.hidden = false; m.removeAttribute('hidden'); m.classList.add('open');
+        m.style.cssText = 'display:flex !important;'; m.setAttribute('aria-hidden','false');
+        var n = document.getElementById('hotspotNoteInput'); if (n && n.focus) { try { n.focus(); } catch (_) {} }
+      }
+      window.__wmOpenHotspotModal = window.__wmOpenHotspotModal || openModal;
+      window.__wmCloseHotspotModal = window.__wmCloseHotspotModal || closeModal;
+      window.__wmAddHotspot = window.__wmAddHotspot || function () { openModal(); };
+      window.__wmHotspotPhoto = window.__wmHotspotPhoto || function () { var i=document.getElementById('hotspotPhotoInput'); if(i) i.click(); };
+      window.__wmHotspotPhotoRemove = window.__wmHotspotPhotoRemove || function () {
+        var i=document.getElementById('hotspotPhotoInput'); if(i) i.value='';
+        var p=document.getElementById('hotspotPhotoPreview'); if(p) p.src='';
+        var w=document.getElementById('hotspotPhotoPreviewWrap'); if(w) w.style.display='none';
+        var b=document.getElementById('btnHotspotPhotoRemove'); if(b) b.style.display='none';
+      };
+      window.__wmSaveHotspot = window.__wmSaveHotspot || function () {
+        // Minimal fallback save when app.js didn't bind.
+        try {
+          var noteEl = document.getElementById('hotspotNoteInput');
+          var note = (noteEl && noteEl.value ? noteEl.value.trim() : '') || 'Fallen tree / firewood';
+          var raw = localStorage.getItem('woodmapper_hotspots_v1');
+          var list = [];
+          try { list = raw ? JSON.parse(raw) : []; } catch (_) { list = []; }
+          if (!Array.isArray(list)) list = [];
+          list.push({ id: String(Date.now()) + Math.random().toString(16).slice(2), lat: 0, lon: 0, t: new Date().toISOString(), note: note, photoDataUrl: null, _pendingLocation: true });
+          localStorage.setItem('woodmapper_hotspots_v1', JSON.stringify(list));
+          closeModal();
+          showToast('Hotspot saved (basic fallback). Reload to see it on map.', false);
+        } catch (e) {
+          showToast('Could not save hotspot.', true);
         }
-      } catch (_) {}
-      alert('Wood hotspot form is not ready. Please refresh the page.');
-    };
-    window.addEventListener('error', function (e) {
-      try {
-        var msg = (e && e.message) ? String(e.message) : 'Script error';
-        var t = document.getElementById('toast');
-        if (t) { t.textContent = 'Error: ' + msg; t.className = 'toast show error'; }
-        console.error('[WoodMapper] window error', e.error || e.message || e);
-      } catch (_) {}
-    });
+      };
+      window.addEventListener('error', function (e) {
+        try {
+          var msg = (e && e.message) ? String(e.message) : 'Script error';
+          var t = document.getElementById('toast');
+          if (t) { t.textContent = 'Error: ' + msg; t.className = 'toast show error'; }
+          console.error('[WoodMapper] window error', e.error || e.message || e);
+        } catch (_) {}
+      });
+    })();
   </script>
   <script src="./js/app.js"></script>
 </body>

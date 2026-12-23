@@ -43,7 +43,7 @@
   const MAX_JUMP_SPEED_MPS = 60; // or if implied speed is absurd (>216 km/h)
   const SAVE_DELAY_MS = 2000;    // debounce persistence
 
-  const APP_VERSION = '1.1.10';
+  const APP_VERSION = '1.1.11';
   console.info('[WoodMapper] app.js loaded', APP_VERSION);
 
   // -------------------- State --------------------
@@ -1065,7 +1065,10 @@
     }
   }
 
+  let _savingHotspot = false;
   async function saveHotspotFromModal() {
+    if (_savingHotspot) return;
+    _savingHotspot = true;
     const btn = $('btnHotspotSave');
     if (btn) btn.disabled = true;
     try {
@@ -1118,6 +1121,7 @@
       console.error('Failed to add hotspot', e);
       showToast('Could not save hotspot.', 'error');
     } finally {
+      _savingHotspot = false;
       if (btn) btn.disabled = false;
       setStatus(state.recording ? 'Recording' : 'Paused', state.recording ? 'recording' : 'paused');
     }
@@ -1649,9 +1653,30 @@
     });
   }
 
+  function handleHotspotPhotoButton() {
+    const input = $('hotspotPhotoInput');
+    if (input) input.click();
+    else showToast('Photo input not found.', 'error');
+  }
+  function handleHotspotPhotoRemove() {
+    state.pendingHotspotPhotoDataUrl = null;
+    const input = $('hotspotPhotoInput');
+    const preview = $('hotspotPhotoPreview');
+    const wrap = $('hotspotPhotoPreviewWrap');
+    const removeBtn = $('btnHotspotPhotoRemove');
+    if (input) input.value = '';
+    if (preview) preview.src = '';
+    if (wrap) wrap.style.display = 'none';
+    if (removeBtn) removeBtn.style.display = 'none';
+  }
+
   // Expose for inline/debug fallbacks
   window.__wmAddHotspot = addWoodHotspot;
   window.__wmOpenHotspotModal = openHotspotModal;
+  window.__wmCloseHotspotModal = closeHotspotModal;
+  window.__wmSaveHotspot = saveHotspotFromModal;
+  window.__wmHotspotPhoto = handleHotspotPhotoButton;
+  window.__wmHotspotPhotoRemove = handleHotspotPhotoRemove;
   window.__wmVersion = APP_VERSION;
 
   // -------------------- Wiring --------------------
@@ -1711,30 +1736,37 @@
     const hotspotPhotoInput = $('hotspotPhotoInput');
     const hotspotPhotoRemove = $('btnHotspotPhotoRemove');
     const hotspotModal = $('hotspotModal');
-    if (hotspotCancel) hotspotCancel.addEventListener('click', closeHotspotModal);
-    if (hotspotCancelX) hotspotCancelX.addEventListener('click', closeHotspotModal);
-    if (hotspotSave) hotspotSave.addEventListener('click', saveHotspotFromModal);
-    if (hotspotPhotoBtn && hotspotPhotoInput) hotspotPhotoBtn.addEventListener('click', () => hotspotPhotoInput.click());
+    if (hotspotCancel) hotspotCancel.addEventListener('click', (e) => { e.preventDefault(); closeHotspotModal(); });
+    if (hotspotCancelX) hotspotCancelX.addEventListener('click', (e) => { e.preventDefault(); closeHotspotModal(); });
+    if (hotspotSave) hotspotSave.addEventListener('click', (e) => { e.preventDefault(); saveHotspotFromModal(); });
+    if (hotspotPhotoBtn) hotspotPhotoBtn.addEventListener('click', (e) => { e.preventDefault(); handleHotspotPhotoButton(); });
     if (hotspotPhotoInput) hotspotPhotoInput.addEventListener('change', (e) => {
       const file = e.target.files && e.target.files[0];
       handleHotspotPhotoSelected(file);
       // Allow selecting the same file again later
       e.target.value = '';
     });
-    if (hotspotPhotoRemove) hotspotPhotoRemove.addEventListener('click', () => {
-      state.pendingHotspotPhotoDataUrl = null;
-      const input = $('hotspotPhotoInput');
-      const preview = $('hotspotPhotoPreview');
-      const wrap = $('hotspotPhotoPreviewWrap');
-      const removeBtn = $('btnHotspotPhotoRemove');
-      if (input) input.value = '';
-      if (preview) preview.src = '';
-      if (wrap) wrap.style.display = 'none';
-      if (removeBtn) removeBtn.style.display = 'none';
-    });
+    if (hotspotPhotoRemove) hotspotPhotoRemove.addEventListener('click', (e) => { e.preventDefault(); handleHotspotPhotoRemove(); });
     if (hotspotModal) hotspotModal.addEventListener('click', (e) => {
       if (e.target === e.currentTarget) closeHotspotModal();
     });
+
+    // Delegated fallback for modal buttons (covers cases where direct listeners fail on mobile).
+    document.addEventListener('click', (e) => {
+      const btn = e.target && e.target.closest ? e.target.closest('#btnHotspotCancel,#btnHotspotCancelX,#btnHotspotSave,#btnHotspotPhoto,#btnHotspotPhotoRemove') : null;
+      if (!btn) return;
+      e.preventDefault();
+      e.stopPropagation();
+      try {
+        if (btn.id === 'btnHotspotCancel' || btn.id === 'btnHotspotCancelX') return closeHotspotModal();
+        if (btn.id === 'btnHotspotSave') return saveHotspotFromModal();
+        if (btn.id === 'btnHotspotPhoto') return handleHotspotPhotoButton();
+        if (btn.id === 'btnHotspotPhotoRemove') return handleHotspotPhotoRemove();
+      } catch (err) {
+        console.error('Hotspot button handler failed', err);
+        showToast('Hotspot action failed.', 'error');
+      }
+    }, true);
 
     $('hotspotList').addEventListener('click', (e) => {
       const btn = e.target.closest('button[data-action]');
