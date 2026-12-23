@@ -914,12 +914,16 @@
   }
 
   function openHotspotModal() {
-    resetHotspotModal();
     const modal = $('hotspotModal');
-    if (!modal) return;
+    if (!modal) {
+      showToast('Hotspot form not found. Please refresh.', 'error');
+      return;
+    }
+    try { resetHotspotModal(); } catch (e) { console.warn('resetHotspotModal failed', e); }
+    modal.classList.add('open');
+    modal.removeAttribute('hidden');
     modal.hidden = false;
     modal.style.display = 'flex';
-    modal.classList.add('open');
     modal.setAttribute('aria-hidden', 'false');
     // Focus note field after paint
     setTimeout(() => {
@@ -932,10 +936,11 @@
     const modal = $('hotspotModal');
     if (!modal) return;
     modal.classList.remove('open');
-    modal.setAttribute('aria-hidden', 'true');
+    modal.setAttribute('hidden', '');
     modal.hidden = true;
     modal.style.display = 'none';
-    resetHotspotModal();
+    modal.setAttribute('aria-hidden', 'true');
+    try { resetHotspotModal(); } catch (e) { /* ignore */ }
   }
 
   function readFileAsDataUrl(file) {
@@ -1005,7 +1010,31 @@
 
   async function addWoodHotspot() {
     // Open the modal (location is captured at save time).
-    openHotspotModal();
+    try {
+      const modal = $('hotspotModal');
+      if (!modal) {
+        // Fallback for stale/missing modal markup
+        const note = window.prompt('Wood hotspot note (what did you find?)', 'Fallen tree / firewood');
+        if (note === null) return;
+        let lat, lon;
+        if (state.lastFix && isFinite(state.lastFix.lat) && isFinite(state.lastFix.lon)) {
+          lat = state.lastFix.lat; lon = state.lastFix.lon;
+        } else if (state.map) {
+          const c = state.map.getCenter(); lat = c.lat; lon = c.lng;
+        } else {
+          showToast('Map not ready yet.', 'error');
+          return;
+        }
+        state.hotspots.push(normalizeHotspot({ id: uid(), lat, lon, t: nowIso(), note: String(note).trim() || 'Fallen tree / firewood', photoDataUrl: null }));
+        renderHotspots(); renderHotspotList(); updateStats(); await persistHotspotsNow();
+        showToast('Wood hotspot saved.');
+        return;
+      }
+      openHotspotModal();
+    } catch (e) {
+      console.error('Could not open hotspot modal', e);
+      showToast('Could not open hotspot form: ' + (e && e.message ? e.message : 'error'), 'error');
+    }
   }
 
   async function saveHotspotFromModal() {
