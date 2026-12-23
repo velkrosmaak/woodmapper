@@ -43,6 +43,9 @@
   const MAX_JUMP_SPEED_MPS = 60; // or if implied speed is absurd (>216 km/h)
   const SAVE_DELAY_MS = 2000;    // debounce persistence
 
+  const APP_VERSION = '1.1.7';
+  console.info('[WoodMapper] app.js loaded', APP_VERSION);
+
   // -------------------- State --------------------
   const state = {
     points: [],           // [{lat, lon, t, acc}]
@@ -1635,6 +1638,8 @@
     on('btnRecord', 'click', () => { toggleRecording(); saveSettings(); });
     on('btnAddHotspot', 'click', addWoodHotspot);
     on('btnAddHotspotTop', 'click', addWoodHotspot);
+    on('btnAddHotspotMenu', 'click', () => { closeMenu(); addWoodHotspot(); });
+    console.info('[WoodMapper] UI bound', { hasTop: !!$('btnAddHotspotTop'), hasFab: !!$('btnAddHotspot'), hasModal: !!$('hotspotModal') });
 
     on('trailWindow', 'change', (e) => {
       const val = e.target.value;
@@ -1672,6 +1677,8 @@
     if (hotspotPhotoInput) hotspotPhotoInput.addEventListener('change', (e) => {
       const file = e.target.files && e.target.files[0];
       handleHotspotPhotoSelected(file);
+      // Allow selecting the same file again later
+      e.target.value = '';
     });
     if (hotspotPhotoRemove) hotspotPhotoRemove.addEventListener('click', () => {
       state.pendingHotspotPhotoDataUrl = null;

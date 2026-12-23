@@ -27,7 +27,7 @@
           </svg>
         </span>
         <div class="brand-text">
-          <div class="brand-name">WoodMapper</div>
+          <div class="brand-name">WoodMapper <span style="font-size:11px;color:#7a8a82;font-weight:600">v1.1.7</span></div>
           <div class="brand-tag" id="statusText">Ready to map</div>
         </div>
       </div>
@@ -126,6 +126,14 @@
       <div class="menu-section">
         <div class="section-label">Wood hotspots</div>
         <p class="menu-note" style="margin-top:0;margin-bottom:10px;">Mark fallen trees / good firewood spots you find on the road.</p>
+        <div class="menu-actions" style="margin-bottom:10px;">
+          <button class="btn" id="btnAddHotspotMenu" type="button">
+            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M12 3v18"/><path d="M7 7c1.8-2 4.2-3 5-3s3.2 1 5 3c-1.8 2-4.2 3-5 3s-3.2-1-5-3Z"/><path d="M6 14c2-2.2 4.5-3.3 6-3.3s4 .9 6 3.3c-2 2.2-4.5 3.3-6 3.3s-4-.9-6-3.3Z"/>
+            </svg>
+            Mark wood hotspot here
+          </button>
+        </div>
         <div id="hotspotList" class="hotspot-list" aria-live="polite">
           <div class="hotspot-empty">No hotspots marked yet.</div>
         </div>
