@@ -43,7 +43,7 @@
   const MAX_JUMP_SPEED_MPS = 60; // or if implied speed is absurd (>216 km/h)
   const SAVE_DELAY_MS = 2000;    // debounce persistence
 
-  const APP_VERSION = '1.1.9';
+  const APP_VERSION = '1.1.10';
   console.info('[WoodMapper] app.js loaded', APP_VERSION);
 
   // -------------------- State --------------------
@@ -1652,6 +1652,7 @@
   // Expose for inline/debug fallbacks
   window.__wmAddHotspot = addWoodHotspot;
   window.__wmOpenHotspotModal = openHotspotModal;
+  window.__wmVersion = APP_VERSION;
 
   // -------------------- Wiring --------------------
   function bindUI() {

@@ -27,7 +27,7 @@
           </svg>
         </span>
         <div class="brand-text">
-          <div class="brand-name">WoodMapper <span style="font-size:11px;color:#7a8a82;font-weight:600">v1.1.9</span></div>
+          <div class="brand-name">WoodMapper <span style="font-size:11px;color:#7a8a82;font-weight:600">v1.1.10</span></div>
           <div class="brand-tag" id="statusText">Ready to map</div>
         </div>
       </div>
@@ -166,7 +166,7 @@
       <div class="menu-section">
         <div class="section-label">About</div>
         <p class="menu-note">WoodMapper draws a breadcrumb trail over the roads you've driven so you can see what's new to explore. Map data © OpenStreetMap contributors. Satellite imagery © Esri.</p>
-        <p class="menu-note subtle" id="versionNote">v1.1.9 · works offline for the app shell; map tiles need a connection (or a cache).</p>
+        <p class="menu-note subtle" id="versionNote">v1.1.10 · works offline for the app shell; map tiles need a connection (or a cache).</p>
       </div>
     </aside>
     <div class="menu-backdrop" id="menuBackdrop" aria-hidden="true"></div>
@@ -219,6 +219,33 @@
   <script src="./vendor/leaflet/leaflet.js"></script>
   <!-- Optional local config (copy js/config.example.js to js/config.js). Missing file is OK. -->
   <script src="./js/config.js" onerror="this.dataset.missing='1'"></script>
+  <script>
+    // Fallback so the Mark wood button works even if app.js fails to load/bind.
+    window.__wmAddHotspot = window.__wmAddHotspot || function () {
+      try {
+        var m = document.getElementById('hotspotModal');
+        if (m) {
+          m.hidden = false;
+          m.removeAttribute('hidden');
+          m.classList.add('open');
+          m.style.cssText = 'display:flex !important;';
+          m.setAttribute('aria-hidden', 'false');
+          var n = document.getElementById('hotspotNoteInput');
+          if (n && n.focus) { try { n.focus(); } catch (_) {} }
+          return;
+        }
+      } catch (_) {}
+      alert('Wood hotspot form is not ready. Please refresh the page.');
+    };
+    window.addEventListener('error', function (e) {
+      try {
+        var msg = (e && e.message) ? String(e.message) : 'Script error';
+        var t = document.getElementById('toast');
+        if (t) { t.textContent = 'Error: ' + msg; t.className = 'toast show error'; }
+        console.error('[WoodMapper] window error', e.error || e.message || e);
+      } catch (_) {}
+    });
+  </script>
   <script src="./js/app.js"></script>
 </body>
 </html>
