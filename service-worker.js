@@ -5,7 +5,7 @@
  *
  * NOTE: Bump CACHE_VERSION when you change app-shell files.
  */
-const CACHE_VERSION = 'woodmapper-v1.1.7b';
+const CACHE_VERSION = 'woodmapper-v1.1.8';
 const APP_CACHE = CACHE_VERSION + '-app';
 const TILE_CACHE = CACHE_VERSION + '-tiles';
 const TILE_CACHE_LIMIT = 500; // max tile entries (best-effort)
@@ -127,18 +127,20 @@ self.addEventListener('fetch', (event) => {
       return;
     }
 
-    // Network-first for HTML/navigation so deploys show up; cache-first for static assets.
-    if (isIndex) {
+    // Network-first for HTML/CSS/JS so deploys show up quickly.
+    const isAppCode = isIndex || url.pathname.endsWith('.js') || url.pathname.endsWith('.css') || url.pathname.endsWith('.webmanifest');
+    if (isAppCode) {
       event.respondWith((async () => {
         const cache = await caches.open(APP_CACHE);
         try {
           const resp = await fetch(req);
           if (resp && resp.ok) {
-            cache.put('./index.html', resp.clone()).catch(() => {});
+            const key = isIndex ? './index.html' : req;
+            cache.put(key, resp.clone()).catch(() => {});
           }
           return resp;
         } catch (err) {
-          const cached = await cache.match(req, { ignoreSearch: true }) || await cache.match('./index.html');
+          const cached = await cache.match(req, { ignoreSearch: true }) || (isIndex ? await cache.match('./index.html') : null);
           if (cached) return cached;
           throw err;
         }
@@ -146,7 +148,7 @@ self.addEventListener('fetch', (event) => {
       return;
     }
 
-    // Cache-first for static assets
+    // Cache-first for other static assets (icons, vendor, etc.)
     event.respondWith((async () => {
       const cache = await caches.open(APP_CACHE);
       const cached = await cache.match(req, { ignoreSearch: true });

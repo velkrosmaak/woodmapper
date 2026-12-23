@@ -43,7 +43,7 @@
   const MAX_JUMP_SPEED_MPS = 60; // or if implied speed is absurd (>216 km/h)
   const SAVE_DELAY_MS = 2000;    // debounce persistence
 
-  const APP_VERSION = '1.1.7';
+  const APP_VERSION = '1.1.8';
   console.info('[WoodMapper] app.js loaded', APP_VERSION);
 
   // -------------------- State --------------------
@@ -941,7 +941,7 @@
     modal.classList.remove('open');
     modal.setAttribute('hidden', '');
     modal.hidden = true;
-    modal.style.display = 'none';
+    modal.style.cssText = 'display:none !important;';
     modal.setAttribute('aria-hidden', 'true');
     try { resetHotspotModal(); } catch (e) { /* ignore */ }
   }
@@ -1013,6 +1013,7 @@
 
   async function addWoodHotspot() {
     // Open the modal (location is captured at save time).
+    showToast('Opening wood hotspot…');
     try {
       const modal = $('hotspotModal');
       if (!modal) {
@@ -1036,7 +1037,22 @@
       openHotspotModal();
     } catch (e) {
       console.error('Could not open hotspot modal', e);
-      showToast('Could not open hotspot form: ' + (e && e.message ? e.message : 'error'), 'error');
+      // Last-resort fallback so the feature still works
+      try {
+        const note = window.prompt('Wood hotspot note (what did you find?)', 'Fallen tree / firewood');
+        if (note === null) return;
+        let lat, lon;
+        if (state.lastFix && isFinite(state.lastFix.lat) && isFinite(state.lastFix.lon)) {
+          lat = state.lastFix.lat; lon = state.lastFix.lon;
+        } else if (state.map) {
+          const c = state.map.getCenter(); lat = c.lat; lon = c.lng;
+        } else { return; }
+        state.hotspots.push(normalizeHotspot({ id: uid(), lat, lon, t: nowIso(), note: String(note).trim() || 'Fallen tree / firewood', photoDataUrl: null }));
+        renderHotspots(); renderHotspotList(); updateStats(); await persistHotspotsNow();
+        showToast('Wood hotspot saved.');
+      } catch (_) {
+        showToast('Could not open hotspot form.', 'error');
+      }
     }
   }
 
@@ -1751,17 +1767,21 @@
 
     // Prevent map drag/tap from stealing interactions from HUD controls (e.g. timespan dropdown).
     const hudEl = document.querySelector('.hud');
-    if (hudEl) {
-      if (typeof L !== 'undefined' && L && L.DomEvent) {
-        L.DomEvent.disableClickPropagation(hudEl);
-        L.DomEvent.disableScrollPropagation(hudEl);
-      }
+    if (hudEl && typeof L !== 'undefined' && L && L.DomEvent) {
+      L.DomEvent.disableClickPropagation(hudEl);
+      L.DomEvent.disableScrollPropagation(hudEl);
     }
     // Also prevent map from stealing taps on floating action buttons.
     const fabStack = document.querySelector('.fab-stack');
     if (fabStack && typeof L !== 'undefined' && L && L.DomEvent) {
       L.DomEvent.disableClickPropagation(fabStack);
       L.DomEvent.disableScrollPropagation(fabStack);
+    }
+    // Also protect the menu panel/backdrop controls on mobile.
+    const menuPanel = document.querySelector('.menu-panel');
+    if (menuPanel && typeof L !== 'undefined' && L && L.DomEvent) {
+      L.DomEvent.disableClickPropagation(menuPanel);
+      L.DomEvent.disableScrollPropagation(menuPanel);
     }
 
     renderTrail();
