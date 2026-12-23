@@ -43,7 +43,7 @@
   const MAX_JUMP_SPEED_MPS = 60; // or if implied speed is absurd (>216 km/h)
   const SAVE_DELAY_MS = 2000;    // debounce persistence
 
-  const APP_VERSION = '1.1.8';
+  const APP_VERSION = '1.1.9';
   console.info('[WoodMapper] app.js loaded', APP_VERSION);
 
   // -------------------- State --------------------
@@ -1011,45 +1011,54 @@
     }
   }
 
+  async function saveHotspotQuickFallback() {
+    const note = window.prompt('Wood hotspot note (what did you find?)', 'Fallen tree / firewood');
+    if (note === null) return;
+    let lat, lon;
+    if (state.lastFix && isFinite(state.lastFix.lat) && isFinite(state.lastFix.lon)) {
+      lat = state.lastFix.lat; lon = state.lastFix.lon;
+    } else if (state.map) {
+      const c = state.map.getCenter(); lat = c.lat; lon = c.lng;
+    } else {
+      showToast('Map not ready yet.', 'error');
+      return;
+    }
+    state.hotspots.push(normalizeHotspot({ id: uid(), lat, lon, t: nowIso(), note: String(note).trim() || 'Fallen tree / firewood', photoDataUrl: null }));
+    renderHotspots(); renderHotspotList(); updateStats(); await persistHotspotsNow();
+    showToast('Wood hotspot saved.');
+  }
+
+  let _hotspotOpening = false;
   async function addWoodHotspot() {
     // Open the modal (location is captured at save time).
-    showToast('Opening wood hotspot…');
+    if (_hotspotOpening) return;
+    _hotspotOpening = true;
+    setTimeout(() => { _hotspotOpening = false; }, 800);
+    console.info('[WoodMapper] addWoodHotspot tapped');
     try {
+      // Close menu if open so modal is usable
+      try { closeMenu(); } catch (_) {}
       const modal = $('hotspotModal');
       if (!modal) {
-        // Fallback for stale/missing modal markup
-        const note = window.prompt('Wood hotspot note (what did you find?)', 'Fallen tree / firewood');
-        if (note === null) return;
-        let lat, lon;
-        if (state.lastFix && isFinite(state.lastFix.lat) && isFinite(state.lastFix.lon)) {
-          lat = state.lastFix.lat; lon = state.lastFix.lon;
-        } else if (state.map) {
-          const c = state.map.getCenter(); lat = c.lat; lon = c.lng;
-        } else {
-          showToast('Map not ready yet.', 'error');
-          return;
-        }
-        state.hotspots.push(normalizeHotspot({ id: uid(), lat, lon, t: nowIso(), note: String(note).trim() || 'Fallen tree / firewood', photoDataUrl: null }));
-        renderHotspots(); renderHotspotList(); updateStats(); await persistHotspotsNow();
-        showToast('Wood hotspot saved.');
+        await saveHotspotQuickFallback();
         return;
       }
       openHotspotModal();
+      // If modal is still not visible (mobile/CSS glitch), fall back to prompt so feature works.
+      setTimeout(() => {
+        try {
+          const m = $('hotspotModal');
+          const visible = !!(m && m.classList.contains('open') && getComputedStyle(m).display !== 'none');
+          if (!visible) {
+            console.warn('[WoodMapper] hotspot modal not visible after open, using fallback');
+            saveHotspotQuickFallback();
+          }
+        } catch (_) { /* ignore */ }
+      }, 120);
     } catch (e) {
       console.error('Could not open hotspot modal', e);
-      // Last-resort fallback so the feature still works
       try {
-        const note = window.prompt('Wood hotspot note (what did you find?)', 'Fallen tree / firewood');
-        if (note === null) return;
-        let lat, lon;
-        if (state.lastFix && isFinite(state.lastFix.lat) && isFinite(state.lastFix.lon)) {
-          lat = state.lastFix.lat; lon = state.lastFix.lon;
-        } else if (state.map) {
-          const c = state.map.getCenter(); lat = c.lat; lon = c.lng;
-        } else { return; }
-        state.hotspots.push(normalizeHotspot({ id: uid(), lat, lon, t: nowIso(), note: String(note).trim() || 'Fallen tree / firewood', photoDataUrl: null }));
-        renderHotspots(); renderHotspotList(); updateStats(); await persistHotspotsNow();
-        showToast('Wood hotspot saved.');
+        await saveHotspotQuickFallback();
       } catch (_) {
         showToast('Could not open hotspot form.', 'error');
       }
@@ -1640,9 +1649,24 @@
     });
   }
 
+  // Expose for inline/debug fallbacks
+  window.__wmAddHotspot = addWoodHotspot;
+  window.__wmOpenHotspotModal = openHotspotModal;
+
   // -------------------- Wiring --------------------
   function bindUI() {
     const on = (id, evt, fn) => { const el = $(id); if (el) el.addEventListener(evt, fn); };
+
+    // Fallback delegated handler in case direct listeners don't fire on some mobile browsers.
+    document.addEventListener('click', (e) => {
+      const t = e.target && e.target.closest ? e.target.closest('#btnAddHotspotTop,#btnAddHotspot,#btnAddHotspotMenu') : null;
+      if (!t) return;
+      if (t.__wmHandled) return;
+      t.__wmHandled = true;
+      setTimeout(() => { t.__wmHandled = false; }, 500);
+      e.preventDefault();
+      addWoodHotspot();
+    }, true);
 
     on('btnLocate', 'click', () => {
       state.following = true;
